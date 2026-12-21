@@ -212,7 +212,10 @@ function pasoSeco(ch, rgb, ahora, lado) {
     if (!negro(c) && !brusco(c, rgb)) continue;
     const n = negro(c) ? siguienteEncendido(ahora + d, lado) : c;
     if (!n) break; // termina en negro: se apaga cuando llegue
-    if (d <= (costo(ch, n) + 1) * MS_COMANDO) {
+    // mismo color que ya tiene: no hay que preparar nada, se apaga justo a tiempo
+    const k = costo(ch, n);
+    if (k === 0) break;
+    if (d <= (k + 1) * MS_COMANDO) {
       ponerColor(ch, n);
       luces.encender(false, 'apagar'); ch.apagado = true;
       ch.armado = { c: n, tras: ahora + d, hasta: ahora + d + (negro(c) ? 2500 : 400) };
@@ -552,7 +555,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-anotar('Versión 15 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
+anotar('Versión 16 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
   navigator.bluetooth.getAvailability().then(ok => anotar('Bluetooth del teléfono: ' + (ok ? 'disponible' : 'NO disponible (apagado o sin permiso)'))).catch(() => {});
 }

@@ -14,10 +14,13 @@ const AMBAR = [255, 100, 0];
 
 // patrón: lista de [color, duración en ms]. La velocidad lo acelera, pero nunca
 // por debajo de PASO_MIN.
-function patron(pasos) {
+// `minimo`: el estrobo de UN color puede bajar a ~70 ms, porque solo prende y apaga
+// (2 comandos, sin cambiar color); lo que cambia de color necesita PASO_MIN.
+export const PASO_ESTROBO = 70;
+function patron(pasos, minimo = PASO_MIN) {
   return (t, vel = 0.5) => {
     const f = 0.6 + 0.8 * vel;
-    const durs = pasos.map(p => Math.max(PASO_MIN, p[1] / f));
+    const durs = pasos.map(p => Math.max(minimo, p[1] / f));
     const total = durs.reduce((s, d) => s + d, 0);
     const ms = (t * 1000) % total;
     let acc = 0;
@@ -45,7 +48,7 @@ function lados(izq, der, solo) {
 // Ritmo por turnos: cada turno = [lado 'i' | 'd', cuántos golpes]. Los faros se
 // contestan: el izquierdo da 2, el derecho 1, etc. Con un solo faro van todos seguidos.
 // 'base' = el color que tenga elegido.
-function turnos(lista, golpe = 220, entre = 180, pausa = 320) {
+function turnos(lista, golpe = 220, entre = 180, pausa = 320, minimo = PASO_MIN) {
   const izq = [], der = [], solo = [];
   for (const [lado, n] of lista) {
     const g = [];
@@ -56,7 +59,7 @@ function turnos(lista, golpe = 220, entre = 180, pausa = 320) {
     solo.push(...g);
   }
   const con = (pasos, base) => pasos.map(([c, d]) => [c === 'base' ? base : c, d]);
-  return (t, vel, base, l) => patron(con(l === 0 ? izq : l === 1 ? der : solo, base))(t, vel);
+  return (t, vel, base, l) => patron(con(l === 0 ? izq : l === 1 ? der : solo, base), minimo)(t, vel);
 }
 
 export const ESCENAS = [
@@ -99,7 +102,12 @@ export const ESCENAS = [
     f: lados([[ROJO, 380], [NEGRO, 380]], [[NEGRO, 380], [AMBAR, 380]], [[ROJO, 380], [AMBAR, 380]]),
   },
   {
-    id: 'estrobo', nombre: 'Estrobo', desc: 'Ráfagas de 2, 1 y 3 · con dos faros se contestan',
+    id: 'estrobo', nombre: 'Estrobo', desc: 'Ráfagas súper rápidas de 5 y 6 · con dos faros se contestan',
+    muestra: ['var(--c)', '#000', 'var(--c)', '#000', 'var(--c)', '#000', 'var(--c)', '#000', '#000', '#000'], lados: true,
+    f: turnos([['i', 5], ['d', 5], ['i', 6], ['d', 6], ['i', 3], ['d', 3], ['i', 8], ['d', 8]], 80, 80, 380, PASO_ESTROBO),
+  },
+  {
+    id: 'estrobo3', nombre: 'Estrobo pausado', desc: 'Ráfagas de 2, 1 y 3, más lentas',
     muestra: ['var(--c)', '#000', 'var(--c)', '#000', '#000', 'var(--c)', '#000', '#000'], lados: true,
     f: turnos([['i', 2], ['d', 1], ['i', 1], ['d', 2], ['i', 3], ['d', 1], ['i', 1], ['d', 3]]),
   },
