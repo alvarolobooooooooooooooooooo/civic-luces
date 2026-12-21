@@ -574,7 +574,9 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-anotar('Versión 19 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
+const VERSION_APP = 20;
+$('#versionTxt').textContent = 'Versión ' + VERSION_APP;
+anotar('Versión ' + VERSION_APP + ' · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
   navigator.bluetooth.getAvailability().then(ok => anotar('Bluetooth del teléfono: ' + (ok ? 'disponible' : 'NO disponible (apagado o sin permiso)'))).catch(() => {});
 }
@@ -608,6 +610,31 @@ document.addEventListener('visibilitychange', cuidarPantalla);
 requestAnimationFrame(bucle);
 verIntro();
 
+// ¿hay una versión más nueva en internet? (la copia guardada puede quedarse vieja
+// si la app se abrió sin señal). Se compara con el número que trae el app.js publicado.
+async function buscarVersion(manual = false) {
+  try {
+    const txt = await (await fetch('js/app.js?v=' + Date.now(), { cache: 'no-store' })).text();
+    const n = +(txt.match(/const VERSION_APP = (\d+)/) || [])[1];
+    if (n > VERSION_APP) { $('#avisoVersion').hidden = false; $('#avisoVersionTxt').textContent = `Hay una versión nueva (${n}). Toque para actualizar.`; }
+    else if (manual) aviso('Ya tiene la versión más nueva (' + VERSION_APP + ')');
+  } catch { if (manual) aviso('Sin internet: conéctese para buscar la versión nueva'); }
+}
+// actualizar a la fuerza: borra la copia guardada y recarga desde internet
+async function actualizarYa() {
+  try {
+    for (const r of await navigator.serviceWorker?.getRegistrations?.() || []) await r.unregister();
+    for (const k of await caches.keys()) await caches.delete(k);
+  } catch {}
+  location.replace(location.pathname + '?v=' + Date.now());
+}
+$('#avisoVersion').addEventListener('click', actualizarYa);
+$('#btnActualizar').addEventListener('click', async () => {
+  if (!navigator.onLine) return aviso('Sin internet: conéctese para actualizar');
+  await actualizarYa();
+});
+setTimeout(buscarVersion, 1500);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') buscarVersion(); });
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

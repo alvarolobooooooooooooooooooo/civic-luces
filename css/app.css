@@ -166,3 +166,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 
 .swatches .sw-blanco{background:#fff;display:grid;place-items:center}
 .swatches .sw-blanco svg{width:62%;height:62%}
+
+/* aviso de versión nueva */
+.aviso-version{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;padding:14px 16px;border-radius:14px;background:var(--c,#2a6bff);color:#fff;font-weight:700;font-size:15px;box-shadow:0 8px 30px rgba(0,0,0,.5);text-align:center}
+#btnActualizar{display:flex;justify-content:space-between;align-items:center;width:100%}
+#btnActualizar small{color:var(--txt-2);font-weight:500}
