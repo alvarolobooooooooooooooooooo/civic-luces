@@ -48,7 +48,8 @@ export const ESCENAS = [
   {
     id: 'bomberos', nombre: 'Bomberos', desc: 'Rojo y blanco alternando',
     muestra: ['#f00', '#f00', '#fff', '#f00', '#f00', '#fff'],
-    f: patron([[ROJO, 300], [BLANCO, 220], [ROJO, 300], [NEGRO, 200]]),
+    // el blanco va por el LED blanco: cambiar de modo toma ~240 ms, por eso pasos más largos
+    f: patron([[ROJO, 450], [BLANCO, 380], [ROJO, 450], [NEGRO, 250]]),
   },
   {
     id: 'ambulancia', nombre: 'Ambulancia', desc: 'Rojo y ámbar',
@@ -102,6 +103,12 @@ export const ESCENAS = [
 // si el controlador no lo tiene, se usa el `respaldo`.
 
 const B = 'base';
+// Animación con un faro distinto a cada lado (hace falta tener los DOS controladores
+// conectados). Con uno solo, o en la vista previa sin lado, se usa `solo`.
+function porLados(izq, der, solo) {
+  const dur = Math.max(izq.dur, der.dur, solo.dur);
+  return { dur, lados: true, paso: (ms, base, ce, lado) => (lado === 0 ? izq : lado === 1 ? der : solo).paso(ms, base, ce) };
+}
 function secuencia(pasos) {
   const dur = pasos.reduce((s, p) => s + p[1], 0);
   function paso(ms, base, conEfecto = true) {
@@ -138,8 +145,8 @@ export const INICIOS = [
   {
     id: 'sirenas', nombre: 'Sirenas', desc: 'Rojo/azul, blanco y enciende', destellos: true,
     ...secuencia([
-      [ROJO, 300], [AZUL, 300], [ROJO, 300], [AZUL, 300], [ROJO, 300], [AZUL, 300],
-      [BLANCO, 220], [NEGRO, 200], [BLANCO, 220], [NEGRO, 400],
+      [ROJO, 300], [AZUL, 300], [ROJO, 300], [AZUL, 300], [ROJO, 300], [AZUL, 480],
+      [BLANCO, 260], [NEGRO, 220], [BLANCO, 260], [NEGRO, 400],
       [{ de: NEGRO, a: B }, 1100],
     ]),
   },
@@ -174,8 +181,8 @@ export const INICIOS = [
   {
     id: 'bomberos', nombre: 'Estrobo bombero', desc: 'Rojo y blanco que acelera', destellos: true,
     ...secuencia([
-      [ROJO, 450], [BLANCO, 450], [ROJO, 350], [BLANCO, 350], [ROJO, 260], [BLANCO, 260],
-      [ROJO, 200], [BLANCO, 200], [ROJO, 200], [BLANCO, 200], [NEGRO, 300], [{ de: BLANCO, a: B }, 600],
+      [ROJO, 560], [BLANCO, 480], [ROJO, 480], [BLANCO, 420], [ROJO, 420], [BLANCO, 380],
+      [ROJO, 400], [BLANCO, 360], [NEGRO, 300], [{ de: BLANCO, a: B }, 600],
     ]),
   },
   {
@@ -187,6 +194,34 @@ export const INICIOS = [
     ]),
   },
 ];
+// ---- de lado a lado (los dos faros) ----
+const N8 = n => Array.from({ length: n });
+INICIOS.unshift(
+  {
+    id: 'barrido', nombre: 'Barrido', desc: 'Prende un faro, luego el otro (necesita los dos)',
+    ...porLados(
+      secuencia([[NEGRO, 250], [{ de: NEGRO, a: BLANCO }, 600], [BLANCO, 1250], [{ de: BLANCO, a: B }, 900]]),
+      secuencia([[NEGRO, 850], [{ de: NEGRO, a: BLANCO }, 600], [BLANCO, 650], [{ de: BLANCO, a: B }, 900]]),
+      secuencia([[NEGRO, 250], ...ESCALERA, [{ de: BLANCO, a: B }, 900]]),
+    ),
+  },
+  {
+    id: 'ladolado', nombre: 'De lado a lado', desc: 'El blanco salta de un faro al otro (necesita los dos)',
+    ...porLados(
+      secuencia([[NEGRO, 200], ...N8(3).flatMap(() => [[BLANCO, 380], [NEGRO, 380]]), [BLANCO, 380], [NEGRO, 300], [{ de: BLANCO, a: B }, 800]]),
+      secuencia([[NEGRO, 200], ...N8(3).flatMap(() => [[NEGRO, 380], [BLANCO, 380]]), [NEGRO, 380], [BLANCO, 300], [{ de: BLANCO, a: B }, 800]]),
+      secuencia([[NEGRO, 200], [BLANCO, 260], [NEGRO, 220], [BLANCO, 260], [NEGRO, 500], [{ de: NEGRO, a: B }, 1200]]),
+    ),
+  },
+  {
+    id: 'policialados', nombre: 'Patrulla', desc: 'Rojo de un lado, azul del otro (necesita los dos)', destellos: true,
+    ...porLados(
+      secuencia([...N8(5).flatMap(() => [[ROJO, 330], [NEGRO, 330]]), [BLANCO, 400], [NEGRO, 300], [{ de: NEGRO, a: B }, 900]]),
+      secuencia([...N8(5).flatMap(() => [[NEGRO, 330], [AZUL, 330]]), [BLANCO, 400], [NEGRO, 300], [{ de: NEGRO, a: B }, 900]]),
+      secuencia([...N8(5).flatMap(() => [[ROJO, 330], [AZUL, 330]]), [BLANCO, 400], [NEGRO, 300], [{ de: NEGRO, a: B }, 900]]),
+    ),
+  },
+);
 export const inicioPorId = id => INICIOS.find(i => i.id === id) || INICIOS[0];
 
 export { hsv };

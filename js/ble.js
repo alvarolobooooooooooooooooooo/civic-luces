@@ -370,7 +370,20 @@ export class Luces extends EventTarget {
 
   #avisar() { this.dispatchEvent(new Event('cambio')); }
 
-  #cada(fn) { for (const c of this.lista) if (c.device.gatt.connected) fn(c, c.proto); }
+  #solo = null; // índice del faro al que van los comandos (null = a todos)
+  #elegidos() { return this.lista.filter((c, i) => c.device.gatt.connected && (this.#solo == null || i === this.#solo)); }
+  #cada(fn) { for (const c of this.#elegidos()) fn(c, c.proto); }
+  // manda solo a un lado: luces.en(0, () => luces.color(...))
+  en(i, fn) { this.#solo = i; try { fn(); } finally { this.#solo = null; } }
+  get cantidad() { return this.lista.filter(c => c.device.gatt.connected).length; }
+  intercambiarLados() { this.lista.reverse(); this.#avisar(); }
+  // cuántos comandos cuesta poner este color (cambiar de modo cuesta más)
+  costo(r, g, b) {
+    const c = this.#elegidos()[0]; if (!c) return 1;
+    const p = c.proto;
+    if (p.blanco && r === g && g === b && r > 0) return c.modoActual === 'blanco' ? 1 : c.modoActual === 'solido' ? 3 : 4;
+    return !p.solido || c.modoActual === 'solido' ? 1 : 2;
+  }
 
   // clave distinta = no se funden entre sí (para apagar → color → prender en orden)
   encender(on, clave = 'power') { this.#cada((c, p) => c.mandar(clave, p.encender(on))); }
@@ -381,7 +394,10 @@ export class Luces extends EventTarget {
       if (ledBlanco && p.blanco && r === g && g === b && r > 0) {
         if (c.modoActual !== 'blanco') {
           // primero el RGB a cero, si no el blanco se suma al blanco de colores
-          if (p.solido) { c.mandar('solido0', p.solido()); c.mandar('rgb0', p.color(0, 0, 0, brillo)); }
+          if (p.solido) {
+            if (c.modoActual !== 'solido') c.mandar('solido0', p.solido());
+            c.mandar('rgb0', p.color(0, 0, 0, brillo));
+          }
           c.mandar('modo', p.modoBlanco()); c.modoActual = 'blanco';
         }
         c.mandar('color', p.blanco(r, brillo));
@@ -399,8 +415,9 @@ export class Luces extends EventTarget {
   leerEstado() { this.#cada(c => c.consultar()); }
   brillo(v) {
     this.#cada((c, p) => {
-      if (c.modoActual === 'blanco' && p.blanco) c.mandar('color', p.blanco(255, v));
-      else if (p.brillo) c.mandar('brillo', p.brillo(v));
+      // en blanco el brillo va dentro del comando del blanco (lo reenvía color())
+      if (c.modoActual === 'blanco') return;
+      if (p.brillo) c.mandar('brillo', p.brillo(v));
     });
   }
   modo(m, vel) {

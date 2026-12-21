@@ -124,7 +124,7 @@ const nombreProto = p => p.nombre + (p.variante ? ' ' + p.variante : '');
 
 // ---------------- mandar a las luces ----------------
 function aplicar() {
-  ultimoColor = ''; ultimoRgb = null; apagadoSeco = false; puesto = ''; armado = null;
+  ultimoColor = ''; canales = [nuevoCanal(), nuevoCanal(), nuevoCanal()];
   guardar();
   pintarTodo();
   if (!luces.conectado) return;
@@ -137,28 +137,28 @@ function aplicar() {
 }
 
 // ---------------- bucle de animación (escenas, efectos, bienvenida) ----------------
-let t0 = performance.now(), ultimoEnvio = 0, ultimoColor = '', sec = null;
-
-// Manda un paso de escena/animación SIN destellos secos (el controlador funde).
-let ultimoRgb = null, apagadoSeco = false;
-function mandarPaso(rgb) { luces.color(...rgb, estado.brillo, false); ultimoRgb = rgb; }
+let t0 = performance.now(), ultimoColor = '', sec = null;
 
 // DESTELLOS SECOS. Aprendido en el carro (SP624E):
 //  · el controlador funde los cambios de color, pero prender/apagar es seco;
-//  · un color que llega con la luz APAGADA lo ignora (al prender vuelve el anterior).
-// Así que el color siguiente se manda justo ANTES de apagar, y luego solo se prende:
-//  rojo → [manda azul, apaga] → prende (ya en azul).
-// Para eso se mira el futuro de la escena: colorEn(t) es puro.
-const ANTICIPO = 120;           // ms antes del cambio en que se apaga
+//  · un color que llega con la luz APAGADA lo ignora (al prender vuelve el anterior);
+//  · el blanco real es otro modo (LED blanco): cambiar a él cuesta 3-4 comandos de ~60 ms.
+// Así que el color siguiente se prepara ANTES de apagar, con tanto adelanto como
+// comandos cueste, y luego solo se prende: rojo → [pone azul, apaga] → prende (azul).
+// Para eso se mira el futuro de la animación: colorEn(t, lado) es puro.
+// Con dos faros conectados y una animación «por lados», cada faro lleva su canal.
+const MS_COMANDO = 60;
 const negro = c => c[0] + c[1] + c[2] === 0;
 const brusco = (a, b) => Math.max(...a.map((x, i) => Math.abs(x - b[i]))) > 120;
-let puesto = '', armado = null; // color que tiene el controlador · {c, hasta} esperando prender
-function colorEn(ahora) {
+const nuevoCanal = () => ({ puesto: '', apagado: false, armado: null, ultimo: '', envio: 0 });
+let canales = [nuevoCanal(), nuevoCanal(), nuevoCanal()]; // lado 0, lado 1, todos
+const porLados = () => !!(sec && sec.def.lados && luces.cantidad >= 2);
+function colorEn(ahora, lado) {
   const base = hexARgb(estado.hex);
   if (sec) {
     const ms = ahora - sec.desde;
     if (ms < 0 || ms >= sec.def.dur) return null;
-    const r = sec.def.paso(ms, base, hayCometa());
+    const r = sec.def.paso(ms, base, hayCometa(), lado);
     return r.efecto && luces.tieneEfecto(r.efecto) ? null : r.c;
   }
   if (estado.on && estado.modo.tipo === 'escena') {
@@ -168,41 +168,63 @@ function colorEn(ahora) {
   return null;
 }
 // próximo color encendido (para dejarlo puesto antes de apagar)
-function siguienteEncendido(ahora) {
-  for (let d = 20; d <= 1500; d += 20) { const c = colorEn(ahora + d); if (c && !negro(c)) return c; }
+function siguienteEncendido(ahora, lado) {
+  for (let d = 20; d <= 1500; d += 20) { const c = colorEn(ahora + d, lado); if (c && !negro(c)) return c; }
   return null;
 }
-function ponerColor(c) {
-  const k = c.join(',') + '/' + estado.brillo;
-  if (k !== puesto) { luces.color(...c, estado.brillo, false); puesto = k; }
+const claveDe = c => c.join(',') + '/' + estado.brillo;
+function ponerColor(ch, c) {
+  const k = claveDe(c);
+  if (k !== ch.puesto) { luces.color(...c, estado.brillo); ch.puesto = k; }
 }
-const esPuesto = c => puesto === c.join(',') + '/' + estado.brillo;
-function pasoSeco(rgb, ahora) {
+const costo = (ch, c) => ch.puesto === claveDe(c) ? 0 : luces.costo(...c);
+// sin destellos secos: se manda al cambiar (el controlador funde)
+function pasoSuave(ch, rgb, ahora) {
+  const k = claveDe(rgb);
+  if (k !== ch.ultimo || ahora - ch.envio > 1500) { ch.ultimo = k; ch.envio = ahora; luces.color(...rgb, estado.brillo); }
+}
+function pasoSeco(ch, rgb, ahora, lado) {
   if (negro(rgb)) {
-    if (!apagadoSeco) {
-      const n = siguienteEncendido(ahora);
-      if (n) ponerColor(n);
-      luces.encender(false, 'apagar'); apagadoSeco = true;
-      armado = n ? { c: n, hasta: ahora + 2000 } : null;
+    if (!ch.apagado) {
+      const n = siguienteEncendido(ahora, lado);
+      if (n) ponerColor(ch, n);
+      luces.encender(false, 'apagar'); ch.apagado = true;
+      ch.armado = n ? { c: n, tras: ahora, hasta: ahora + 2500 } : null;
     }
     return;
   }
-  if (apagadoSeco) {
-    // apagamos antes de tiempo para cambiar: esperar a que la escena llegue al color armado
-    if (armado && !negro(armado.c) && ahora < armado.hasta && armado.c.join() !== rgb.join()) return;
-    if (!esPuesto(rgb)) ponerColor(rgb); // no estaba armado: llegará con fundido
-    luces.encender(true, 'prender'); apagadoSeco = false; armado = null;
+  if (ch.apagado) {
+    // se apagó antes de tiempo para preparar: esperar a que la animación llegue a ese color
+    // (y si el color de antes es el mismo, esperar a que pase el corte)
+    if (ch.armado && ahora < ch.armado.tras) return;
+    if (ch.armado && ahora < ch.armado.hasta && ch.armado.c.join() !== rgb.join()) return;
+    if (ch.puesto !== claveDe(rgb)) ponerColor(ch, rgb); // no estaba preparado: llegará con fundido
+    luces.encender(true, 'prender'); ch.apagado = false; ch.armado = null;
     return;
   }
-  // encendido: ¿viene un cambio brusco? se arma ya y se apaga un instante
-  const fut = colorEn(ahora + ANTICIPO);
-  if (fut && !negro(fut) && brusco(fut, rgb)) {
-    ponerColor(fut);
-    luces.encender(false, 'apagar'); apagadoSeco = true;
-    armado = { c: fut, hasta: ahora + ANTICIPO + 400 };
-    return;
+  // encendido: ¿viene un corte (negro o cambio brusco)? preparar el color siguiente a tiempo
+  for (let d = 20; d <= 320; d += 20) {
+    const c = colorEn(ahora + d, lado);
+    if (!c) break;
+    if (!negro(c) && !brusco(c, rgb)) continue;
+    const n = negro(c) ? siguienteEncendido(ahora + d, lado) : c;
+    if (!n) break; // termina en negro: se apaga cuando llegue
+    if (d <= (costo(ch, n) + 1) * MS_COMANDO) {
+      ponerColor(ch, n);
+      luces.encender(false, 'apagar'); ch.apagado = true;
+      ch.armado = { c: n, tras: ahora + d, hasta: ahora + d + (negro(c) ? 2500 : 400) };
+      return;
+    }
+    break;
   }
-  ponerColor(rgb);
+  ponerColor(ch, rgb);
+}
+function mandarCanal(lado, ahora) {
+  const rgb = colorEn(ahora, lado);
+  if (!rgb) return;
+  const ch = canales[lado == null ? 2 : lado];
+  const hacer = () => estado.seco ? pasoSeco(ch, rgb, ahora, lado) : pasoSuave(ch, rgb, ahora);
+  lado == null ? hacer() : luces.en(lado, hacer);
 }
 // ¿el controlador tiene un efecto que hace correr la luz por la tira?
 const hayCometa = () => luces.conectado ? luces.tieneEfecto('cometa') : !!(protoActual().claves && protoActual().claves.cometa != null);
@@ -211,7 +233,7 @@ const hayCometa = () => luces.conectado ? luces.tieneEfecto('cometa') : !!(proto
 function iniciarSecuencia(id = estado.inicio) {
   // 350 ms de margen: primero llegan el encendido y el brillo, luego el primer color entero
   sec = { def: inicioPorId(id), desde: performance.now() + (luces.conectado ? 350 : 0), efecto: null };
-  ultimoColor = '';
+  ultimoColor = ''; canales = [nuevoCanal(), nuevoCanal(), nuevoCanal()];
   estado.on = true;
   pintarTodo();
   $('#infoModo').textContent = 'Inicio: ' + sec.def.nombre;
@@ -264,12 +286,9 @@ function bucle(ahora) {
     pintarFaro(rgb, chase);
     // ~22 envíos por segundo: más rápido satura el Bluetooth de estos controladores
     // solo cuando el color cambia (o cada 1,5 s por si acaso): así cada paso llega entero
-    const clave = rgb.join(',') + '/' + estado.brillo;
-    if (enviar && luces.conectado && estado.seco) {
-      pasoSeco(rgb, ahora);
-    } else if (enviar && luces.conectado && (clave !== ultimoColor || ahora - ultimoEnvio > 1500)) {
-      ultimoEnvio = ahora; ultimoColor = clave;
-      mandarPaso(rgb);
+    if (enviar && luces.conectado) {
+      if (porLados()) { mandarCanal(0, ahora); mandarCanal(1, ahora); }
+      else mandarCanal(null, ahora);
     }
   }
   requestAnimationFrame(bucle);
@@ -408,22 +427,34 @@ $('#alConectar').addEventListener('change', e => { estado.alConectar = e.target.
       for (const cv of vivas) {
         const def = inicioPorId(cv.parentElement.dataset.inicio);
         const ms = ahora % (def.dur + 1200);
-        const r = ms < def.dur ? def.paso(ms, base, hayCometa()) : { c: base };
-        const c = r.efecto ? [255, 255, 255] : r.c;
-        const m = Math.max(...c);
         const { ctx, W, H } = ajustar(cv);
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-        dibujarFaro(ctx, W / 2, H * 0.52, W * 0.94, {
-          casco: 0.95, drl: 1, luz: m / 255,
-          color: rgbAHex(m ? c.map(x => Math.round(x / m * 255)) : [0, 0, 0]),
-          tramo: r.efecto ? [r.chase, 0.18] : null,
-        });
+        const uno = (lado, cx, ancho, espejo) => {
+          const r = ms < def.dur ? def.paso(ms, base, hayCometa(), lado) : { c: base };
+          const c = r.efecto ? [255, 255, 255] : r.c;
+          const m = Math.max(...c);
+          ctx.save();
+          if (espejo) { ctx.translate(cx * 2, 0); ctx.scale(-1, 1); }
+          dibujarFaro(ctx, cx, H * 0.52, ancho, {
+            casco: 0.95, drl: 1, luz: m / 255,
+            color: rgbAHex(m ? c.map(x => Math.round(x / m * 255)) : [0, 0, 0]),
+            tramo: r.efecto ? [r.chase, 0.18] : null,
+          });
+          ctx.restore();
+        };
+        if (def.lados) { uno(0, W * 0.25, W * 0.47, true); uno(1, W * 0.75, W * 0.47, false); }
+        else uno(undefined, W / 2, W * 0.94, false);
       }
     }
     requestAnimationFrame(cuadro);
   }
   requestAnimationFrame(cuadro);
 })();
+$('#cambiarLados').addEventListener('click', () => {
+  luces.intercambiarLados();
+  aviso('Lados cambiados: ahora empieza «' + (luces.nombres[0] || 'el otro') + '»');
+  if (INICIOS.some(i => i.id === estado.inicio && i.lados)) iniciarSecuencia();
+});
 $('#seco').checked = estado.seco;
 $('#seco').addEventListener('change', e => { estado.seco = e.target.checked; guardar(); });
 $('#sinDestellos').checked = estado.sinDestellos;
@@ -443,6 +474,7 @@ function pintarConexion(ocupado = false) {
     : luces.conectado ? luces.nombres.join(' + ')
     : hayBluetooth() ? 'Conectar' : 'Demo';
   $('#btnOtro').hidden = !luces.conectado;
+  $('#cambiarLados').hidden = luces.cantidad < 2;
 }
 luces.addEventListener('cambio', () => { pintarConexion(); construirEfectos(); pintarTodo(); });
 luces.addEventListener('reconectado', () => { aviso('Reconectadas'); aplicar(); });
@@ -517,7 +549,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-anotar('Versión 11 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
+anotar('Versión 12 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
   navigator.bluetooth.getAvailability().then(ok => anotar('Bluetooth del teléfono: ' + (ok ? 'disponible' : 'NO disponible (apagado o sin permiso)'))).catch(() => {});
 }
