@@ -210,16 +210,49 @@ export class Luces extends EventTarget {
 
   async agregar(alPaso = () => {}) {
     anotar('Abriendo la lista de aparatos…');
-    let device;
-    try {
-      device = await navigator.bluetooth.requestDevice({
-        acceptAllDevices: true,
-        optionalServices: [0xffe0, 0xfff0, 0xffd5, 0xffe5].map(uuid),
-      });
-    } catch (e) {
-      anotar('Lista: ' + err(e));
-      if (e.name === 'NotFoundError') throw e; // la cerró sin elegir
-      throw new Error('No se pudo abrir la lista de Bluetooth. ' + err(e));
+    const optionalServices = [0xffe0, 0xfff0, 0xffd5, 0xffe5].map(uuid);
+    // Plan A: todos los aparatos. Plan B (si el navegador no lo acepta): por nombre y servicio.
+    const planes = [
+      { acceptAllDevices: true, optionalServices },
+      {
+        filters: [
+          { namePrefix: 'SP' }, { namePrefix: 'BanlanX' }, { namePrefix: 'ELK' }, { namePrefix: 'MELK' },
+          { namePrefix: 'Triones' }, { namePrefix: 'LED' }, { namePrefix: 'QHM' },
+          { services: [uuid(0xffe0)] }, { services: [uuid(0xfff0)] },
+        ],
+        optionalServices,
+      },
+    ];
+    let device, ultimo;
+    const desde = localStorage.getItem('civic-plan-b') ? 1 : 0;
+    for (const [i, opciones] of planes.entries()) {
+      if (i < desde) continue;
+      try {
+        anotar(i ? 'Plan B: buscando por nombre (SP…, ELK…, LED…)' : 'Plan A: buscando todos los aparatos');
+        device = await navigator.bluetooth.requestDevice(opciones);
+        if (i === 1) localStorage.setItem('civic-plan-b', '1');
+        break;
+      } catch (e) {
+        ultimo = e;
+        anotar('Lista: ' + err(e));
+        // NotFoundError = la lista se abrió y la cerró sin elegir: no insistir
+        if (e.name === 'NotFoundError' && !/permission|denied|disabled|unavailable/i.test(e.message || '')) throw e;
+        if (/gesture|user activation|activaci/i.test(e.message || '')) {
+          // el iPhone no deja abrir otra lista en el mismo toque: la próxima vez empieza por el plan B
+          if (i === 0) localStorage.setItem('civic-plan-b', '1');
+          throw new Error('Toque «Conectar» una vez más (ahora va a buscar por nombre).');
+        }
+        if (e.name === 'SecurityError') break;
+        if (i === 0) localStorage.setItem('civic-plan-b', '1');
+      }
+    }
+    if (!device) {
+      const m = (ultimo && ultimo.message) || '';
+      if (ultimo && (ultimo.name === 'SecurityError' || /permission|denied|not allowed/i.test(m)))
+        throw new Error('Bluefy no tiene permiso de Bluetooth: Configuración del iPhone → Bluefy → active Bluetooth.');
+      if (/disabled|off|unavailable|powered/i.test(m))
+        throw new Error('El Bluetooth del iPhone parece apagado. Enciéndalo y pruebe otra vez.');
+      throw new Error('No se pudo abrir la lista de Bluetooth. ' + err(ultimo));
     }
     anotar(`Elegido: «${device.name || 'sin nombre'}»`);
     alPaso(`Conectando a ${device.name || 'luces'}…`);
