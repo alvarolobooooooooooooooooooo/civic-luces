@@ -34,27 +34,52 @@ const mezcla = (a, b, k) => a.map((x, i) => Math.round(x + (b[i] - x) * k));
 // redondea a escalones para que las transiciones suaves no saturen el Bluetooth
 const escalon = (x, n = 12) => Math.round(x * n) / n;
 
+// Escena con un patrón distinto en cada faro (con los dos controladores conectados).
+// lado 0 = izquierdo, 1 = derecho; sin lado (un solo controlador o la vista previa) = solo.
+// Cada faro puede llevar su propio ritmo, como las barras de las patrullas.
+function lados(izq, der, solo) {
+  const fi = patron(izq), fd = patron(der), fs = patron(solo);
+  return (t, vel, base, lado) => (lado === 0 ? fi : lado === 1 ? fd : fs)(t, vel);
+}
+
 export const ESCENAS = [
   {
-    id: 'policia', nombre: 'Policía', desc: 'Rojo y azul alternando',
-    muestra: ['#f00', '#f00', '#00f', '#00f'],
-    f: patron([[ROJO, 350], [AZUL, 350]]),
+    id: 'policia', nombre: 'Policía', desc: 'Rojo y azul alternando · con dos faros: rojo izquierda, azul derecha',
+    muestra: ['#f00', '#f00', '#00f', '#00f'], lados: true,
+    f: lados([[ROJO, 350], [NEGRO, 350]], [[NEGRO, 350], [AZUL, 350]], [[ROJO, 350], [AZUL, 350]]),
   },
   {
-    id: 'policia2', nombre: 'Policía doble', desc: 'Dos golpes rojo, dos azul',
-    muestra: ['#f00', '#000', '#f00', '#00f', '#000', '#00f'],
-    f: patron([[ROJO, 220], [NEGRO, 200], [ROJO, 220], [AZUL, 220], [NEGRO, 200], [AZUL, 220]]),
+    id: 'policia2', nombre: 'Policía doble', desc: 'Dos golpes de cada lado, turnándose',
+    muestra: ['#f00', '#000', '#f00', '#00f', '#000', '#00f'], lados: true,
+    f: lados(
+      [[ROJO, 240], [NEGRO, 200], [ROJO, 240], [NEGRO, 200], [NEGRO, 880]],
+      [[NEGRO, 880], [AZUL, 240], [NEGRO, 200], [AZUL, 240], [NEGRO, 200]],
+      [[ROJO, 220], [NEGRO, 200], [ROJO, 220], [AZUL, 220], [NEGRO, 200], [AZUL, 220]]),
   },
   {
-    id: 'bomberos', nombre: 'Bomberos', desc: 'Rojo y blanco alternando',
-    muestra: ['#f00', '#f00', '#fff', '#f00', '#f00', '#fff'],
-    // el blanco va por el LED blanco: cambiar de modo toma ~240 ms, por eso pasos más largos
-    f: patron([[ROJO, 450], [BLANCO, 380], [ROJO, 450], [NEGRO, 250]]),
+    id: 'patrulla', nombre: 'Patrulla', desc: 'Cada faro a su ritmo: se cruzan y se juntan (necesita los dos)',
+    muestra: ['#f00', '#000', '#00f', '#f00', '#00f', '#000'], lados: true,
+    // ritmos distintos: el rojo cada 0,55 s, el azul en ráfagas de 3 cada 1,65 s
+    f: lados(
+      [[ROJO, 300], [NEGRO, 250]],
+      [[AZUL, 230], [NEGRO, 200], [AZUL, 230], [NEGRO, 200], [AZUL, 230], [NEGRO, 560]],
+      [[ROJO, 300], [NEGRO, 200], [AZUL, 230], [NEGRO, 200], [AZUL, 230], [NEGRO, 200], [ROJO, 300], [NEGRO, 300]]),
+  },
+  {
+    id: 'bomberos', nombre: 'Bomberos', desc: 'Rojo y blanco · con dos faros: rojo izquierda, blanco derecha a otro ritmo',
+    muestra: ['#f00', '#f00', '#fff', '#f00', '#f00', '#fff'], lados: true,
+    // el blanco va por el LED blanco: cambiar de modo toma ~240 ms, por eso pasos más largos.
+    // Con dos faros cada lado queda en su modo (rojo / blanco) y puede ir más rápido.
+    f: lados(
+      [[ROJO, 320], [NEGRO, 220], [ROJO, 320], [NEGRO, 560]],
+      [[NEGRO, 400], [BLANCO, 300], [NEGRO, 260], [BLANCO, 300], [NEGRO, 160]],
+      [[ROJO, 450], [BLANCO, 380], [ROJO, 450], [NEGRO, 250]]),
   },
   {
     id: 'ambulancia', nombre: 'Ambulancia', desc: 'Rojo y ámbar',
     muestra: ['#f00', '#f00', '#f60', '#f60'],
-    f: patron([[ROJO, 380], [AMBAR, 380]]),
+    lados: true,
+    f: lados([[ROJO, 380], [NEGRO, 380]], [[NEGRO, 380], [AMBAR, 380]], [[ROJO, 380], [AMBAR, 380]]),
   },
   {
     id: 'estrobo', nombre: 'Estrobo', desc: 'Su color, a destellos',

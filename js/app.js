@@ -152,7 +152,9 @@ const negro = c => c[0] + c[1] + c[2] === 0;
 const brusco = (a, b) => Math.max(...a.map((x, i) => Math.abs(x - b[i]))) > 120;
 const nuevoCanal = () => ({ puesto: '', apagado: false, armado: null, ultimo: '', envio: 0 });
 let canales = [nuevoCanal(), nuevoCanal(), nuevoCanal()]; // lado 0, lado 1, todos
-const porLados = () => !!(sec && sec.def.lados && luces.cantidad >= 2);
+const escenaActual = () => estado.on && estado.modo.tipo === 'escena' ? ESCENAS.find(e => e.id === estado.modo.id) : null;
+// cada faro con su patrón: animaciones de inicio y escenas «por lados», con los dos conectados
+const porLados = () => luces.cantidad >= 2 && !!(sec ? sec.def.lados : escenaActual()?.lados);
 function colorEn(ahora, lado) {
   const base = hexARgb(estado.hex);
   if (sec) {
@@ -163,7 +165,7 @@ function colorEn(ahora, lado) {
   }
   if (estado.on && estado.modo.tipo === 'escena') {
     const esc = ESCENAS.find(e => e.id === estado.modo.id);
-    if (esc) return esc.f((ahora - t0) / 1000, estado.vel / 100, base);
+    if (esc) return esc.f((ahora - t0) / 1000, estado.vel / 100, base, lado);
   }
   return null;
 }
@@ -550,7 +552,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-anotar('Versión 13 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
+anotar('Versión 14 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
   navigator.bluetooth.getAvailability().then(ok => anotar('Bluetooth del teléfono: ' + (ok ? 'disponible' : 'NO disponible (apagado o sin permiso)'))).catch(() => {});
 }
