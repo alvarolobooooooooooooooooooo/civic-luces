@@ -10,7 +10,7 @@ Es un bloqueo de Apple y no tiene arreglo desde la página. La salida gratis:
 
 1. Instale **Bluefy – Web BLE Browser** (gratis, App Store).
 2. Abra en Bluefy la dirección de la app (tiene que ser `https://`).
-3. Toque **Conectar** y elegir el controlador de las luces.
+3. Toque **Conectar** y elija el controlador de las luces.
 
 En Safari la app abre igual, pero en **modo demo** (todo se ve en el faro de la pantalla).
 En Android/Mac/PC con Chrome conecta directo.
