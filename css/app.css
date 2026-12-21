@@ -196,3 +196,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 .cam-acciones{display:grid;gap:10px}
 .cam-accion{display:flex;align-items:center;justify-content:center;height:52px;border-radius:14px;background:#1c1d22;color:#fff;font-weight:700;font-size:16px;border:0;text-decoration:none}
 .cam-accion.fuerte{background:#fff;color:#000}
+
+.cam-centro{display:flex;flex-direction:column;align-items:center;gap:6px}
+.cam-ajustes{display:flex;gap:8px}
+.cam-pill{height:34px;padding:0 14px;border-radius:17px;background:rgba(0,0,0,.5);color:#fff;border:1px solid rgba(255,255,255,.3);font-weight:700;font-size:14px}
+.cam-real{font-size:12px;color:rgba(255,255,255,.85);text-shadow:0 1px 3px #000;min-height:14px}

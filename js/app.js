@@ -19,6 +19,8 @@ const estado = Object.assign({
   intro: 'sirenas',      // intro de la pantalla (o 'ninguna')
   inicio: 'sirenas',     // animación de inicio de los faros
   alConectar: true,
+  camCalidad: '1080',     // grabar: 720 | 1080 | 2160 (4K)
+  camFps: 30,             // grabar: 30 | 60
   verdeMezclas: 55,      // % de verde en amarillos/naranjas (el verde de la tira domina)
   seco: true,            // destellos: apagar → color → prender (el controlador funde los cambios de color)
 }, JSON.parse(localStorage.getItem(GUARDADO) || '{}'));
@@ -418,7 +420,8 @@ function errorCamara(txt) { $('#camError').hidden = false; $('#camError').textCo
 async function prenderCamara() {
   flujo?.getTracks().forEach(t => t.stop());
   $('#camError').hidden = true;
-  const video = { facingMode: frente ? 'user' : 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+  const [w, h] = CALIDADES[estado.camCalidad] || CALIDADES['1080'];
+  const video = { facingMode: frente ? 'user' : 'environment', width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: estado.camFps } };
   try {
     flujo = await navigator.mediaDevices.getUserMedia({ video, audio: true });
   } catch (e1) {
@@ -433,7 +436,10 @@ async function prenderCamara() {
   }
   camVideo.srcObject = flujo;
   const s = flujo.getVideoTracks()[0]?.getSettings?.() || {};
-  anotar(`Cámara lista: ${s.width || '?'}×${s.height || '?'} a ${Math.round(s.frameRate || 0) || '?'} fps`);
+  anotar(`Cámara lista: ${s.width || '?'}×${s.height || '?'} a ${Math.round(s.frameRate || 0) || '?'} fps (pedí ${estado.camCalidad}p ${estado.camFps})`);
+  // lo que de verdad dio el iPhone (la página pide; Bluefy decide)
+  const alto = Math.min(s.width || 0, s.height || 0);
+  $('#camReal').textContent = alto ? `Cámara: ${alto >= 2000 ? '4K' : alto + 'p'} · ${Math.round(s.frameRate || 0)} fps` : '';
 }
 $('#btnGrabar').addEventListener('click', async () => {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
@@ -454,6 +460,25 @@ function cerrarCamara() {
 }
 $('#camCerrar').addEventListener('click', cerrarCamara);
 $('#camListoCerrar').addEventListener('click', cerrarCamara);
+// calidad y fps (no se cambian mientras graba)
+const CALIDADES = { '720': [1280, 720], '1080': [1920, 1080], '2160': [3840, 2160] };
+const nombreCalidad = c => c === '2160' ? '4K' : c + 'p';
+function pintarAjustesCam() {
+  $('#camCalidad').textContent = nombreCalidad(estado.camCalidad);
+  $('#camFps').textContent = estado.camFps + ' fps';
+}
+pintarAjustesCam();
+$('#camCalidad').addEventListener('click', () => {
+  if (grabador?.state === 'recording') return;
+  const orden = ['720', '1080', '2160'];
+  estado.camCalidad = orden[(orden.indexOf(estado.camCalidad) + 1) % orden.length];
+  guardar(); pintarAjustesCam(); prenderCamara();
+});
+$('#camFps').addEventListener('click', () => {
+  if (grabador?.state === 'recording') return;
+  estado.camFps = estado.camFps === 30 ? 60 : 30;
+  guardar(); pintarAjustesCam(); prenderCamara();
+});
 $('#camGirar').addEventListener('click', () => { if (grabador?.state === 'recording') return; frente = !frente; prenderCamara(); });
 const tipoVideo = () => ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
   .find(t => MediaRecorder.isTypeSupported?.(t)) || '';
@@ -462,12 +487,14 @@ $('#camGrabar').addEventListener('click', () => {
   if (grabador?.state === 'recording') { grabador.stop(); return; }
   trozos = [];
   const mimeType = tipoVideo();
-  try { grabador = new MediaRecorder(flujo, mimeType ? { mimeType, videoBitsPerSecond: 10_000_000 } : undefined); }
+  // bitrate según calidad (más alto = mejor imagen, archivo más pesado)
+  const bps = ({ '720': 6e6, '1080': 14e6, '2160': 40e6 }[estado.camCalidad] || 14e6) * (estado.camFps >= 60 ? 1.5 : 1);
+  try { grabador = new MediaRecorder(flujo, mimeType ? { mimeType, videoBitsPerSecond: bps } : undefined); }
   catch (e) { errorCamara('No se pudo empezar a grabar: ' + (e.name || e)); return; }
   grabador.ondataavailable = e => { if (e.data && e.data.size) trozos.push(e.data); };
   grabador.onstop = terminarGrabacion;
   grabador.start(1000);
-  $('#camGrabar').classList.add('rec');
+  $('#camGrabar').classList.add('rec'); $('#camAjustes').hidden = true;
   const ini = Date.now();
   $('#camReloj').hidden = false; $('#camReloj').textContent = '00:00';
   relojG = setInterval(() => {
@@ -476,7 +503,7 @@ $('#camGrabar').addEventListener('click', () => {
   }, 250);
 });
 function terminarGrabacion() {
-  clearInterval(relojG); $('#camReloj').hidden = true; $('#camGrabar').classList.remove('rec');
+  clearInterval(relojG); $('#camReloj').hidden = true; $('#camGrabar').classList.remove('rec'); $('#camAjustes').hidden = false;
   if (!trozos.length || $('#camara').hidden) return;
   const tipo = grabador.mimeType || trozos[0].type || 'video/mp4';
   const ext = /mp4/.test(tipo) ? 'mp4' : 'webm';
@@ -679,7 +706,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-const VERSION_APP = 22;
+const VERSION_APP = 23;
 $('#versionTxt').textContent = 'Versión ' + VERSION_APP;
 anotar('Versión ' + VERSION_APP + ' · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {

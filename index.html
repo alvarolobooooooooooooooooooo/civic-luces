@@ -162,7 +162,14 @@
   <video id="camVideo" playsinline muted autoplay></video>
   <div class="cam-arriba">
     <button id="camCerrar" class="cam-btn" type="button" aria-label="Cerrar">✕</button>
-    <span id="camReloj" class="cam-reloj" hidden>00:00</span>
+    <div class="cam-centro">
+      <span id="camReloj" class="cam-reloj" hidden>00:00</span>
+      <div id="camAjustes" class="cam-ajustes">
+        <button id="camCalidad" class="cam-pill" type="button">1080p</button>
+        <button id="camFps" class="cam-pill" type="button">30 fps</button>
+      </div>
+      <span id="camReal" class="cam-real"></span>
+    </div>
     <button id="camGirar" class="cam-btn" type="button" aria-label="Cambiar cámara">⟲</button>
   </div>
   <p id="camError" class="cam-error" hidden></p>
