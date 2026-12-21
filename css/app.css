@@ -159,3 +159,6 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 .registro pre{margin:0 0 10px;padding:10px;border-radius:10px;background:#000;color:#9fe3a8;font:11px/1.45 ui-monospace,Menlo,monospace;
   white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;-webkit-user-select:text;user-select:text}
 .registro .mini{margin-bottom:14px;height:34px;padding:0 14px;border-radius:9px;background:var(--panel-2);border:1px solid var(--linea);font-size:13px;font-weight:600}
+
+.swatches .sw-blanco{background:#fff;display:grid;place-items:center}
+.swatches .sw-blanco svg{width:62%;height:62%}

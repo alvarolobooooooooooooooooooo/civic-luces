@@ -59,6 +59,9 @@ const banlanx3 = {
   brillo: p => v3(0x12, a255(p)),
   modo: m => v3(0x15, m),
   velocidad: v => v3(0x14, a10(v)),
+  // LED blanco propio (el botón del bombillo en BanlanX)
+  modoBlanco: () => v3(0x15, 0xcc),
+  blanco: (nivel, p) => v3(0x21, clamp(nivel * p / 100, 0, 255), 0xff),
   // la lista de efectos de esta variante no está documentada: van por número
   modos: Array.from({ length: 16 }, (_, i) => [`Efecto ${i + 1}`, i + 1, ARCO.slice(i % 3, i % 3 + 3)])
     .concat([['Música 1', 0x65, ['#0f0', '#ff0', '#f00']], ['Música 2', 0x66, ARCO], ['Música 3', 0x67, ['#000', '#f00', '#000']]]),
@@ -76,6 +79,8 @@ const banlanx6 = {
   modo: m => s53(0x53, 0x03, m),
   velocidad: v => s53(0x54, a10(v)),
   claves: { cometa: 0x0f, meteoro: 0x16, serpiente: 0x1d, arcoiris: 0x01 },
+  modoBlanco: () => s53(0x53, 0x02, 0x01),
+  blanco: (nivel, p) => s53(0x51, 0x01, clamp(nivel * p / 100, 0, 255)),
   modos: [
     ['Arcoíris', 0x01, ARCO], ['Giro arcoíris', 0x08, ARCO], ['Fuego', 0x09, FUEGO],
     ['Cometa', 0x0f, ['#000', '#fff', '#f00']], ['Meteoro', 0x16, ['#000', '#0ff', '#fff']],
@@ -164,7 +169,7 @@ class Controlador {
     this.ponerCaract(caract);
     this.pendientes = new Map(); // tipo → bytes (el más nuevo gana)
     this.ocupado = false;
-    this.enSolido = false;
+    this.modoActual = null; // 'solido' | 'blanco' | 'efecto'
   }
   ponerCaract(c) {
     this.caract = c;
@@ -314,7 +319,7 @@ export class Luces extends EventTarget {
         const srv = await ctrl.device.gatt.getPrimaryService(uuid(ctrl.proto.servicio));
         ctrl.ponerCaract(await srv.getCharacteristic(uuid(ctrl.proto.caract)));
         anotar('Reconectado');
-        ctrl.enSolido = false;
+        ctrl.modoActual = null;
         this.#avisar();
         this.dispatchEvent(new Event('reconectado'));
         return;
@@ -335,16 +340,23 @@ export class Luces extends EventTarget {
 
   #cada(fn) { for (const c of this.lista) if (c.device.gatt.connected) fn(c, c.proto); }
 
-  encender(on) { this.#cada((c, p) => c.mandar('power', p.encender(on))); }
+  // clave distinta = no se funden entre sí (para apagar → color → prender en orden)
+  encender(on, clave = 'power') { this.#cada((c, p) => c.mandar(clave, p.encender(on))); }
+  // Blanco puro (r = g = b) va por el LED blanco propio si el controlador lo tiene
   color(r, g, b, brillo = 100) {
     this.#cada((c, p) => {
-      if (p.solido && !c.enSolido) { c.mandar('modo', p.solido()); c.enSolido = true; }
+      if (p.blanco && r === g && g === b && r > 0) {
+        if (c.modoActual !== 'blanco') { c.mandar('modo', p.modoBlanco()); c.modoActual = 'blanco'; }
+        c.mandar('color', p.blanco(r, brillo));
+        return;
+      }
+      if (p.solido && c.modoActual !== 'solido') { c.mandar('modo', p.solido()); c.modoActual = 'solido'; }
       c.mandar('color', p.color(r, g, b, brillo));
     });
   }
   brillo(v) { this.#cada((c, p) => p.brillo && c.mandar('brillo', p.brillo(v))); }
   modo(m, vel) {
-    this.#cada((c, p) => { c.enSolido = false; c.pendientes.delete('color'); c.mandar('modo', p.modo(m, vel)); });
+    this.#cada((c, p) => { c.modoActual = 'efecto'; c.pendientes.delete('color'); c.mandar('modo', p.modo(m, vel)); });
   }
   velocidad(v) { this.#cada((c, p) => p.velocidad && c.mandar('vel', p.velocidad(v))); }
 
@@ -354,7 +366,7 @@ export class Luces extends EventTarget {
     this.#cada((c, p) => {
       const id = p.claves && p.claves[clave];
       if (id == null) return;
-      c.enSolido = false; c.pendientes.delete('color');
+      c.modoActual = 'efecto'; c.pendientes.delete('color');
       c.mandar('modo', p.modo(id, vel));
       if (p.velocidad) c.mandar('vel', p.velocidad(vel));
     });

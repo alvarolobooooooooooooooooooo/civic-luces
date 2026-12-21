@@ -19,6 +19,7 @@ const estado = Object.assign({
   intro: 'sirenas',      // intro de la pantalla (o 'ninguna')
   inicio: 'sirenas',     // animación de inicio de los faros
   alConectar: true,
+  seco: true,            // destellos: apagar → color → prender (el controlador funde los cambios de color)
 }, JSON.parse(localStorage.getItem(GUARDADO) || '{}'));
 const guardar = () => localStorage.setItem(GUARDADO, JSON.stringify(estado));
 
@@ -123,7 +124,7 @@ const nombreProto = p => p.nombre + (p.variante ? ' ' + p.variante : '');
 
 // ---------------- mandar a las luces ----------------
 function aplicar() {
-  ultimoColor = '';
+  ultimoColor = ''; ultimoRgb = null; apagadoSeco = false;
   guardar();
   pintarTodo();
   if (!luces.conectado) return;
@@ -137,6 +138,27 @@ function aplicar() {
 
 // ---------------- bucle de animación (escenas, efectos, bienvenida) ----------------
 let t0 = performance.now(), ultimoEnvio = 0, ultimoColor = '', sec = null;
+
+// Manda un paso de escena/animación. El controlador hace un fundido al cambiar de
+// color; con "destellos secos" los cambios bruscos se hacen apagando, cambiando el
+// color a oscuras y prendiendo, y el negro es apagar (no color negro).
+let ultimoRgb = null, apagadoSeco = false;
+function mandarPaso(rgb) {
+  const b = estado.brillo;
+  if (!estado.seco) { luces.color(...rgb, b); ultimoRgb = rgb; return; }
+  const negro = rgb[0] + rgb[1] + rgb[2] === 0;
+  const brusco = !ultimoRgb || Math.max(...rgb.map((x, i) => Math.abs(x - ultimoRgb[i]))) > 120;
+  if (negro) {
+    if (!apagadoSeco) { luces.encender(false, 'apagar'); apagadoSeco = true; }
+  } else if (apagadoSeco) {
+    luces.color(...rgb, b); luces.encender(true, 'prender'); apagadoSeco = false;
+  } else if (brusco) {
+    luces.encender(false, 'apagar'); luces.color(...rgb, b); luces.encender(true, 'prender');
+  } else {
+    luces.color(...rgb, b);
+  }
+  ultimoRgb = rgb;
+}
 // ¿el controlador tiene un efecto que hace correr la luz por la tira?
 const hayCometa = () => luces.conectado ? luces.tieneEfecto('cometa') : !!(protoActual().claves && protoActual().claves.cometa != null);
 
@@ -200,7 +222,7 @@ function bucle(ahora) {
     const clave = rgb.join(',') + '/' + estado.brillo;
     if (enviar && luces.conectado && (clave !== ultimoColor || ahora - ultimoEnvio > 1500)) {
       ultimoEnvio = ahora; ultimoColor = clave;
-      luces.color(...rgb, estado.brillo);
+      mandarPaso(rgb);
     }
   }
   requestAnimationFrame(bucle);
@@ -208,7 +230,9 @@ function bucle(ahora) {
 
 // ---------------- construir controles ----------------
 const SWATCHES = ['#ffffff', '#ff0000', '#ff4d00', '#ffb000', '#00ff40', '#00e5ff', '#0030ff', '#8a00ff', '#ff00a0'];
-$('#swatches').innerHTML = SWATCHES.map(h => `<button type="button" data-hex="${h}" style="background:${h}" aria-label="${h}"></button>`).join('');
+$('#swatches').innerHTML = SWATCHES.map(h => h === '#ffffff'
+  ? `<button type="button" data-hex="${h}" class="sw-blanco" aria-label="Blanco real (LED blanco)"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.4.3.6.8.6 1.2v1h6v-1c0-.4.2-.9.6-1.2A6 6 0 0 0 12 3z" fill="none" stroke="#000" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`
+  : `<button type="button" data-hex="${h}" style="background:${h}" aria-label="${h}"></button>`).join('');
 $('#swatches').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   elegirColor(b.dataset.hex);
@@ -353,6 +377,8 @@ $('#alConectar').addEventListener('change', e => { estado.alConectar = e.target.
   }
   requestAnimationFrame(cuadro);
 })();
+$('#seco').checked = estado.seco;
+$('#seco').addEventListener('change', e => { estado.seco = e.target.checked; guardar(); });
 $('#sinDestellos').checked = estado.sinDestellos;
 $('#sinDestellos').addEventListener('change', e => { estado.sinDestellos = e.target.checked; guardar(); });
 $('#protocolo').value = estado.protocolo;
@@ -429,7 +455,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-anotar('Versión 9 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
+anotar('Versión 10 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
   navigator.bluetooth.getAvailability().then(ok => anotar('Bluetooth del teléfono: ' + (ok ? 'disponible' : 'NO disponible (apagado o sin permiso)'))).catch(() => {});
 }
