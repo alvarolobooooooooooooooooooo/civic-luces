@@ -396,6 +396,111 @@ $('#velocidad').addEventListener('input', e => {
 });
 for (const id of ['brillo', 'velocidad']) $('#' + id).addEventListener('change', guardar);
 
+// ---------------- grabar video sin salir de la app ----------------
+// En iPhone, si sale de Bluefy para abrir la cámara, la página se congela y las
+// escenas se detienen. Aquí la cámara se abre DENTRO de la app: las luces siguen.
+let camaraAbierta = false, flujo = null, grabador = null, trozos = [], frente = false, relojG = null, archivo = null;
+const camVideo = $('#camVideo');
+function chipsCamara() {
+  const actual = estado.modo.tipo === 'escena' ? estado.modo.id : '';
+  $('#camEscenas').innerHTML = [['__inicio', 'Bienvenida'], ...ESCENAS.map(e => [e.id, e.nombre]), ['__fijo', 'Color fijo']]
+    .map(([id, n]) => `<button type="button" data-cam="${id}" class="${id === actual ? 'sel' : ''}">${n}</button>`).join('');
+}
+$('#camEscenas').addEventListener('click', e => {
+  const b = e.target.closest('[data-cam]'); if (!b) return;
+  const id = b.dataset.cam;
+  if (id === '__inicio') iniciarSecuencia();
+  else if (id === '__fijo') { estado.on = true; estado.modo = { tipo: 'color', id: null }; aplicar(); }
+  else { estado.on = true; estado.modo = { tipo: 'escena', id }; t0 = performance.now(); aplicar(); }
+  chipsCamara();
+});
+function errorCamara(txt) { $('#camError').hidden = false; $('#camError').textContent = txt; anotar('Cámara: ' + txt); }
+async function prenderCamara() {
+  flujo?.getTracks().forEach(t => t.stop());
+  $('#camError').hidden = true;
+  const video = { facingMode: frente ? 'user' : 'environment', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+  try {
+    flujo = await navigator.mediaDevices.getUserMedia({ video, audio: true });
+  } catch (e1) {
+    try { flujo = await navigator.mediaDevices.getUserMedia({ video }); anotar('Cámara sin sonido: ' + (e1.name || e1)); }
+    catch (e) {
+      flujo = null;
+      errorCamara(e.name === 'NotAllowedError'
+        ? 'No hay permiso para la cámara. En el iPhone: Ajustes → Bluefy → Cámara (y Micrófono) → activar. Luego vuelva a tocar el botón de grabar.'
+        : 'Este navegador no deja usar la cámara (' + (e.name || 'error') + '). Pruebe actualizar Bluefy.');
+      return;
+    }
+  }
+  camVideo.srcObject = flujo;
+  const s = flujo.getVideoTracks()[0]?.getSettings?.() || {};
+  anotar(`Cámara lista: ${s.width || '?'}×${s.height || '?'} a ${Math.round(s.frameRate || 0) || '?'} fps`);
+}
+$('#btnGrabar').addEventListener('click', async () => {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    aviso('Este navegador no deja grabar con la cámara desde la página. Actualice Bluefy o use otro aparato.', 5000);
+    return;
+  }
+  camaraAbierta = true; cuidarPantalla();
+  $('#camara').hidden = false; $('#camListo').hidden = true;
+  chipsCamara();
+  await prenderCamara();
+});
+function cerrarCamara() {
+  if (grabador && grabador.state !== 'inactive') grabador.stop();
+  flujo?.getTracks().forEach(t => t.stop()); flujo = null;
+  camVideo.srcObject = null;
+  $('#camara').hidden = true; camaraAbierta = false;
+  clearInterval(relojG); $('#camReloj').hidden = true;
+}
+$('#camCerrar').addEventListener('click', cerrarCamara);
+$('#camListoCerrar').addEventListener('click', cerrarCamara);
+$('#camGirar').addEventListener('click', () => { if (grabador?.state === 'recording') return; frente = !frente; prenderCamara(); });
+const tipoVideo = () => ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
+  .find(t => MediaRecorder.isTypeSupported?.(t)) || '';
+$('#camGrabar').addEventListener('click', () => {
+  if (!flujo) return prenderCamara();
+  if (grabador?.state === 'recording') { grabador.stop(); return; }
+  trozos = [];
+  const mimeType = tipoVideo();
+  try { grabador = new MediaRecorder(flujo, mimeType ? { mimeType, videoBitsPerSecond: 10_000_000 } : undefined); }
+  catch (e) { errorCamara('No se pudo empezar a grabar: ' + (e.name || e)); return; }
+  grabador.ondataavailable = e => { if (e.data && e.data.size) trozos.push(e.data); };
+  grabador.onstop = terminarGrabacion;
+  grabador.start(1000);
+  $('#camGrabar').classList.add('rec');
+  const ini = Date.now();
+  $('#camReloj').hidden = false; $('#camReloj').textContent = '00:00';
+  relojG = setInterval(() => {
+    const s = Math.floor((Date.now() - ini) / 1000);
+    $('#camReloj').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }, 250);
+});
+function terminarGrabacion() {
+  clearInterval(relojG); $('#camReloj').hidden = true; $('#camGrabar').classList.remove('rec');
+  if (!trozos.length || $('#camara').hidden) return;
+  const tipo = grabador.mimeType || trozos[0].type || 'video/mp4';
+  const ext = /mp4/.test(tipo) ? 'mp4' : 'webm';
+  const d = new Date(), dd = n => String(n).padStart(2, '0');
+  const nombre = `faros-${d.getFullYear()}${dd(d.getMonth() + 1)}${dd(d.getDate())}-${dd(d.getHours())}${dd(d.getMinutes())}${dd(d.getSeconds())}.${ext}`;
+  const blob = new Blob(trozos, { type: tipo.split(';')[0] });
+  archivo = new File([blob], nombre, { type: blob.type });
+  const url = URL.createObjectURL(blob);
+  $('#camRevisar').src = url;
+  $('#camBajar').href = url; $('#camBajar').download = nombre;
+  const puedeCompartir = !!(navigator.canShare && navigator.canShare({ files: [archivo] }));
+  $('#camGuardar').hidden = !puedeCompartir; $('#camBajar').hidden = puedeCompartir;
+  anotar(`Video: ${nombre}, ${(blob.size / 1e6).toFixed(1)} MB, compartir ${puedeCompartir ? 'sí' : 'no'}`);
+  $('#camListo').hidden = false;
+}
+$('#camGuardar').addEventListener('click', async () => {
+  try { await navigator.share({ files: [archivo], title: 'Faros' }); }
+  catch (e) { if (e.name !== 'AbortError') { $('#camGuardar').hidden = true; $('#camBajar').hidden = false; aviso('Use «Descargar» para guardarlo'); } }
+});
+$('#camOtra').addEventListener('click', () => {
+  $('#camListo').hidden = true; $('#camRevisar').removeAttribute('src');
+  if (!flujo) prenderCamara();
+});
+
 // bienvenida en los faros
 $('#btnBienvenida').addEventListener('click', () => {
   iniciarSecuencia();
@@ -574,7 +679,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-const VERSION_APP = 21;
+const VERSION_APP = 22;
 $('#versionTxt').textContent = 'Versión ' + VERSION_APP;
 anotar('Versión ' + VERSION_APP + ' · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
@@ -594,7 +699,7 @@ pintarTodo();
 // en el último color. Los efectos del controlador y el color fijo no lo necesitan.
 let candado = null, avisadoCandado = false;
 async function cuidarPantalla() {
-  const hace = luces.conectado && (!!sec || (estado.on && estado.modo.tipo === 'escena'));
+  const hace = camaraAbierta || (luces.conectado && (!!sec || (estado.on && estado.modo.tipo === 'escena')));
   try {
     if (hace && !candado && document.visibilityState === 'visible' && navigator.wakeLock) {
       candado = await navigator.wakeLock.request('screen');

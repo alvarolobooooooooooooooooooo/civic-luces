@@ -61,7 +61,7 @@ h1{margin:2px 0 0;font-size:34px;font-weight:700;letter-spacing:-.02em}
   font-size:12px;color:var(--txt-2);font-variant-numeric:tabular-nums;letter-spacing:.04em}
 
 /* power */
-.fila-power{display:grid;grid-template-columns:1fr auto;gap:10px;margin:14px 0}
+.fila-power{display:grid;grid-template-columns:1fr auto auto;gap:10px;margin:14px 0}
 .power{display:flex;align-items:center;justify-content:center;gap:10px;height:56px;border-radius:var(--r);
   background:var(--panel-2);border:1px solid var(--linea);font-weight:700;font-size:16px;transition:background .2s,color .2s}
 .power svg{width:22px;height:22px}
@@ -171,3 +171,28 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 .aviso-version{position:fixed;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:60;padding:14px 16px;border-radius:14px;background:var(--c,#2a6bff);color:#fff;font-weight:700;font-size:15px;box-shadow:0 8px 30px rgba(0,0,0,.5);text-align:center}
 #btnActualizar{display:flex;justify-content:space-between;align-items:center;width:100%}
 #btnActualizar small{color:var(--txt-2);font-weight:500}
+
+/* botón cuadrado (grabar) */
+.chip-grande.cuadrado{width:56px;padding:0;justify-content:center}
+.chip-grande.cuadrado svg{width:24px;height:24px}
+
+/* cámara: grabar sin salir de la app */
+.camara{position:fixed;inset:0;z-index:80;background:#000;display:flex;flex-direction:column}
+.camara > video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam-arriba{position:relative;display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+.cam-btn{width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:20px;border:0}
+.cam-reloj{padding:6px 12px;border-radius:8px;background:#e5252a;color:#fff;font-weight:700;font-variant-numeric:tabular-nums}
+.cam-error{position:relative;margin:30px 20px;padding:16px;border-radius:14px;background:rgba(20,20,24,.92);color:#fff;line-height:1.45}
+.cam-abajo{position:absolute;left:0;right:0;bottom:0;padding:0 0 calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:16px;background:linear-gradient(transparent,rgba(0,0,0,.55))}
+.cam-escenas{display:flex;gap:8px;overflow-x:auto;width:100%;padding:0 14px;scroll-padding-inline:14px;scrollbar-width:none}
+.cam-escenas::-webkit-scrollbar{display:none}
+.cam-escenas button{flex:none;height:36px;padding:0 14px;border-radius:18px;background:rgba(0,0,0,.5);color:#fff;border:1px solid rgba(255,255,255,.25);font-weight:600;font-size:14px}
+.cam-escenas button.sel{background:#fff;color:#000}
+.cam-grabar{width:76px;height:76px;border-radius:50%;border:4px solid #fff;background:transparent;display:grid;place-items:center}
+.cam-grabar span{width:58px;height:58px;border-radius:50%;background:#e5252a;transition:all .2s}
+.cam-grabar.rec span{width:30px;height:30px;border-radius:7px}
+.cam-listo{position:absolute;inset:0;background:#000;display:flex;flex-direction:column;padding:calc(14px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));gap:14px}
+.cam-listo video{flex:1;min-height:0;width:100%;object-fit:contain;border-radius:14px;background:#111}
+.cam-acciones{display:grid;gap:10px}
+.cam-accion{display:flex;align-items:center;justify-content:center;height:52px;border-radius:14px;background:#1c1d22;color:#fff;font-weight:700;font-size:16px;border:0;text-decoration:none}
+.cam-accion.fuerte{background:#fff;color:#000}

@@ -51,6 +51,9 @@
       <svg viewBox="0 0 24 24"><path d="M4 14h3l2-6 4 12 2-6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
       Bienvenida
     </button>
+    <button id="btnGrabar" class="chip-grande cuadrado" type="button" aria-label="Grabar video">
+      <svg viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 11l5-3v8l-5-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+    </button>
   </section>
 
   <nav class="tabs" role="tablist">
@@ -153,6 +156,30 @@
 </main>
 
 <div id="toast" class="toast" role="status"></div>
+
+<!-- Grabar video sin salir de la app (en iPhone las luces se congelan si sale de Bluefy) -->
+<div id="camara" class="camara" hidden>
+  <video id="camVideo" playsinline muted autoplay></video>
+  <div class="cam-arriba">
+    <button id="camCerrar" class="cam-btn" type="button" aria-label="Cerrar">✕</button>
+    <span id="camReloj" class="cam-reloj" hidden>00:00</span>
+    <button id="camGirar" class="cam-btn" type="button" aria-label="Cambiar cámara">⟲</button>
+  </div>
+  <p id="camError" class="cam-error" hidden></p>
+  <div class="cam-abajo">
+    <div id="camEscenas" class="cam-escenas"></div>
+    <button id="camGrabar" class="cam-grabar" type="button" aria-label="Grabar"><span></span></button>
+  </div>
+  <div id="camListo" class="cam-listo" hidden>
+    <video id="camRevisar" playsinline controls></video>
+    <div class="cam-acciones">
+      <button id="camGuardar" class="cam-accion fuerte" type="button">Guardar en Fotos</button>
+      <a id="camBajar" class="cam-accion" download hidden>Descargar</a>
+      <button id="camOtra" class="cam-accion" type="button">Grabar otro</button>
+      <button id="camListoCerrar" class="cam-accion" type="button">Listo</button>
+    </div>
+  </div>
+</div>
 <button id="avisoVersion" class="aviso-version" type="button" hidden><span id="avisoVersionTxt">Hay una versión nueva. Toque para actualizar.</span></button>
 
 <script type="module" src="js/app.js"></script>
