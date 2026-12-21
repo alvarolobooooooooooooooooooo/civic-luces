@@ -196,7 +196,19 @@ export const INICIOS = [
 ];
 // ---- de lado a lado (los dos faros) ----
 const N8 = n => Array.from({ length: n });
+// «Cargando»: como una barra de carga que cruza el carro. Cada faro sube por
+// escalones de blanco (LED blanco real); primero el izquierdo, luego el derecho.
+const W = n => [n, n, n];
+const LLENAR = [[W(35), 280], [W(80), 280], [W(140), 280], [W(200), 280], [W(255), 280]];
 INICIOS.unshift(
+  {
+    id: 'carga', nombre: 'Cargando', desc: 'Se llena un faro por partes y luego el otro (necesita los dos)',
+    ...porLados(
+      secuencia([[NEGRO, 300], ...LLENAR, [W(255), 1400 + 400], [NEGRO, 260], [B, 350], [NEGRO, 220], [{ de: NEGRO, a: B }, 800]]),
+      secuencia([[NEGRO, 300 + 1400], ...LLENAR, [W(255), 400], [NEGRO, 260], [B, 350], [NEGRO, 220], [{ de: NEGRO, a: B }, 800]]),
+      secuencia([[NEGRO, 300], ...LLENAR, [W(255), 600], [NEGRO, 260], [B, 350], [NEGRO, 220], [{ de: NEGRO, a: B }, 800]]),
+    ),
+  },
   {
     id: 'barrido', nombre: 'Barrido', desc: 'Prende un faro, luego el otro (necesita los dos)',
     ...porLados(

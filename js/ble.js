@@ -375,6 +375,8 @@ export class Luces extends EventTarget {
   #cada(fn) { for (const c of this.#elegidos()) fn(c, c.proto); }
   // manda solo a un lado: luces.en(0, () => luces.color(...))
   en(i, fn) { this.#solo = i; try { fn(); } finally { this.#solo = null; } }
+  // tras mandar cosas con la luz apagada no se sabe en qué modo quedó
+  olvidarModo() { this.#cada(c => { c.modoActual = null; }); }
   get cantidad() { return this.lista.filter(c => c.device.gatt.connected).length; }
   intercambiarLados() { this.lista.reverse(); this.#avisar(); }
   // cuántos comandos cuesta poner este color (cambiar de modo cuesta más)

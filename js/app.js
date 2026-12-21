@@ -169,7 +169,7 @@ function colorEn(ahora, lado) {
 }
 // próximo color encendido (para dejarlo puesto antes de apagar)
 function siguienteEncendido(ahora, lado) {
-  for (let d = 20; d <= 1500; d += 20) { const c = colorEn(ahora + d, lado); if (c && !negro(c)) return c; }
+  for (let d = 20; d <= 4000; d += 20) { const c = colorEn(ahora + d, lado); if (c && !negro(c)) return c; }
   return null;
 }
 const claveDe = c => c.join(',') + '/' + estado.brillo;
@@ -198,8 +198,9 @@ function pasoSeco(ch, rgb, ahora, lado) {
     // (y si el color de antes es el mismo, esperar a que pase el corte)
     if (ch.armado && ahora < ch.armado.tras) return;
     if (ch.armado && ahora < ch.armado.hasta && ch.armado.c.join() !== rgb.join()) return;
-    if (ch.puesto !== claveDe(rgb)) ponerColor(ch, rgb); // no estaba preparado: llegará con fundido
+    // no estaba preparado: primero prender (apagado ignora el color) y luego el color, con fundido
     luces.encender(true, 'prender'); ch.apagado = false; ch.armado = null;
+    if (ch.puesto !== claveDe(rgb)) { luces.olvidarModo(); ponerColor(ch, rgb); }
     return;
   }
   // encendido: ¿viene un corte (negro o cambio brusco)? preparar el color siguiente a tiempo
@@ -549,7 +550,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-anotar('Versión 12 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
+anotar('Versión 13 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
   navigator.bluetooth.getAvailability().then(ok => anotar('Bluetooth del teléfono: ' + (ok ? 'disponible' : 'NO disponible (apagado o sin permiso)'))).catch(() => {});
 }
