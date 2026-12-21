@@ -1,0 +1,310 @@
+import { Luces, PROTOCOLOS, hayBluetooth } from './ble.js';
+import { ESCENAS, bienvenida, hsv } from './escenas.js';
+import { correrIntro } from './intro.js';
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+// ---------------- estado (se guarda en el teléfono) ----------------
+const GUARDADO = 'civic-luces-v1';
+const estado = Object.assign({
+  on: true,
+  hex: '#ff2a2a',
+  brillo: 100,
+  vel: 60,
+  modo: { tipo: 'color', id: null }, // color | escena | efecto
+  sinDestellos: false,
+  protocolo: 'auto',
+}, JSON.parse(localStorage.getItem(GUARDADO) || '{}'));
+const guardar = () => localStorage.setItem(GUARDADO, JSON.stringify(estado));
+
+const luces = new Luces();
+luces.forzar = estado.protocolo;
+
+// ---------------- utilidades de color ----------------
+const hexARgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const rgbAHex = ([r, g, b]) => '#' + [r, g, b].map(x => x.toString(16).padStart(2, '0')).join('');
+function rgbAHue([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (!d) return null; // blanco/gris
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+// ---------------- pintar la UI ----------------
+const raiz = document.documentElement;
+const faro = $('.faro');
+
+function acento(hex) {
+  const [r, g, b] = hexARgb(hex);
+  raiz.style.setProperty('--c', hex);
+  raiz.style.setProperty('--c-glow', `rgba(${r},${g},${b},.55)`);
+  document.querySelector('meta[name=theme-color]').content = '#000000';
+}
+
+// lo que "se ve" en el faro de la pantalla (puede ir más rápido que la UI)
+function pintarFaro(rgb) {
+  const k = estado.brillo / 100;
+  const vis = estado.on ? rgb : [0, 0, 0];
+  const hex = rgbAHex(vis);
+  faro.style.setProperty('--c', hex);
+  faro.style.setProperty('--c-glow', `rgba(${vis.join(',')},${0.25 + 0.4 * k})`);
+  faro.querySelector('.drl').style.opacity = estado.on ? 0.25 + 0.75 * k : 0.06;
+  faro.classList.toggle('apagado', !estado.on || (vis[0] + vis[1] + vis[2] === 0));
+  $('#infoHex').textContent = hex.toUpperCase();
+}
+
+function pintarTodo() {
+  acento(estado.hex);
+  const p = $('#btnPower');
+  p.classList.toggle('on', estado.on);
+  $('#centro').classList.toggle('off', !estado.on);
+  p.setAttribute('aria-pressed', estado.on);
+  $('#powerTxt').textContent = estado.on ? 'Encendidas' : 'Apagadas';
+  for (const [id, out] of [['brillo', 'brilloOut'], ['velocidad', 'velOut']]) {
+    const el = $('#' + id);
+    el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
+    $('#' + out).textContent = el.value;
+  }
+  // rueda
+  const hue = rgbAHue(hexARgb(estado.hex));
+  const cur = $('#cursor');
+  cur.style.display = hue === null ? 'none' : '';
+  if (hue !== null) {
+    const caja = $('.rueda-caja').getBoundingClientRect();
+    const R = caja.width / 2, rr = R * 0.76, ang = (360 - hue) * Math.PI / 180;
+    cur.style.left = (R + rr * Math.cos(ang)) + 'px';
+    cur.style.top = (R + rr * Math.sin(ang)) + 'px';
+  }
+  $$('#swatches button').forEach(b => b.classList.toggle('sel', b.dataset.hex === estado.hex && estado.modo.tipo === 'color'));
+  $$('.carta').forEach(c => c.classList.toggle('sel', c.dataset.tipo === estado.modo.tipo && c.dataset.id == estado.modo.id));
+  const nombreModo = estado.modo.tipo === 'color' ? 'Color fijo'
+    : estado.modo.tipo === 'escena' ? (ESCENAS.find(e => e.id === estado.modo.id)?.nombre || '')
+    : (protoActual().modos.find(m => m[1] == estado.modo.id)?.[0] || 'Efecto');
+  $('#infoModo').textContent = estado.on ? nombreModo : 'Apagadas';
+  if (estado.modo.tipo === 'color') pintarFaro(hexARgb(estado.hex));
+}
+
+const protoActual = () => luces.proto || PROTOCOLOS[estado.protocolo === 'triones' ? 'triones' : 'elk'];
+
+// ---------------- mandar a las luces ----------------
+function aplicar() {
+  guardar();
+  pintarTodo();
+  if (!luces.conectado) return;
+  luces.encender(estado.on);
+  if (!estado.on) return;
+  luces.brillo(estado.brillo);
+  if (estado.modo.tipo === 'color') luces.color(...hexARgb(estado.hex), estado.brillo);
+  if (estado.modo.tipo === 'efecto') { luces.modo(estado.modo.id, estado.vel); luces.velocidad(estado.vel); }
+  // las escenas las manda el bucle de animación
+}
+
+// ---------------- bucle de animación (escenas, efectos, bienvenida) ----------------
+let t0 = performance.now(), ultimoEnvio = 0, bienvenidaDesde = null;
+function bucle(ahora) {
+  const t = (ahora - t0) / 1000;
+  const base = hexARgb(estado.hex);
+  let rgb = null, enviar = false;
+
+  if (bienvenidaDesde !== null) {
+    rgb = bienvenida((ahora - bienvenidaDesde) / 1000, base);
+    if (!rgb) { bienvenidaDesde = null; aplicar(); }
+    else enviar = true;
+  }
+  if (!rgb && estado.on && estado.modo.tipo === 'escena') {
+    const esc = ESCENAS.find(e => e.id === estado.modo.id);
+    if (esc) { rgb = esc.f(t, estado.vel / 100, base); enviar = true; }
+  }
+  if (!rgb && estado.on && estado.modo.tipo === 'efecto') {
+    // solo para la vista previa: imitamos el efecto del controlador
+    const m = protoActual().modos.find(x => x[1] == estado.modo.id);
+    if (m) {
+      const cols = m[2].map(c => hexARgb(c.length === 4 ? '#' + [...c.slice(1)].map(x => x + x).join('') : c));
+      const fase = t * (0.4 + estado.vel / 40);
+      const i = Math.floor(fase) % cols.length, k = fase % 1;
+      const salta = /Salto|Destello/.test(m[0]);
+      const a = cols[i], b = cols[(i + 1) % cols.length];
+      rgb = salta ? a : a.map((x, j) => Math.round(x + (b[j] - x) * k));
+    }
+  }
+  if (rgb) {
+    pintarFaro(rgb);
+    // ~22 envíos por segundo: más rápido satura el Bluetooth de estos controladores
+    if (enviar && luces.conectado && ahora - ultimoEnvio > 45) {
+      ultimoEnvio = ahora;
+      luces.color(...rgb, estado.brillo);
+    }
+  }
+  requestAnimationFrame(bucle);
+}
+
+// ---------------- construir controles ----------------
+const SWATCHES = ['#ffffff', '#ff0000', '#ff4d00', '#ffb000', '#00ff40', '#00e5ff', '#0030ff', '#8a00ff', '#ff00a0'];
+$('#swatches').innerHTML = SWATCHES.map(h => `<button type="button" data-hex="${h}" style="background:${h}" aria-label="${h}"></button>`).join('');
+$('#swatches').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  elegirColor(b.dataset.hex);
+});
+
+function elegirColor(hex) {
+  estado.hex = hex;
+  estado.on = true;
+  estado.modo = { tipo: 'color', id: null };
+  aplicar();
+}
+
+const muestraCss = cols => `linear-gradient(90deg,${cols.join(',')})`;
+function construirEscenas() {
+  $('#gridEscenas').innerHTML = ESCENAS.map(e => `
+    <button class="carta" type="button" data-tipo="escena" data-id="${e.id}">
+      <span class="muestra" style="background:${muestraCss(e.muestra)}"></span>
+      <b>${e.nombre}</b><small>${e.desc}</small>
+    </button>`).join('');
+}
+function construirEfectos() {
+  const p = protoActual();
+  $('#notaEfectos').textContent = `Efectos que trae el controlador (${p.nombre}). Siguen corriendo aunque cierres la app.`;
+  $('#gridEfectos').innerHTML = p.modos.map(([nombre, id, cols]) => `
+    <button class="carta" type="button" data-tipo="efecto" data-id="${id}">
+      <span class="muestra" style="background:${muestraCss(cols)}"></span>
+      <b>${nombre}</b>
+    </button>`).join('');
+}
+construirEscenas();
+construirEfectos();
+
+document.addEventListener('click', e => {
+  const c = e.target.closest('.carta'); if (!c) return;
+  estado.on = true;
+  estado.modo = { tipo: c.dataset.tipo, id: c.dataset.tipo === 'efecto' ? Number(c.dataset.id) : c.dataset.id };
+  t0 = performance.now();
+  aplicar();
+});
+
+// pestañas
+$$('.tab').forEach(b => b.addEventListener('click', () => {
+  $$('.tab').forEach(x => x.classList.toggle('activo', x === b));
+  $$('.panel').forEach(p => p.classList.toggle('activo', p.dataset.panel === b.dataset.tab));
+  if (b.dataset.tab === 'color') requestAnimationFrame(pintarTodo);
+}));
+
+// rueda de color
+const rueda = $('#rueda');
+function desdeRueda(e) {
+  const r = rueda.getBoundingClientRect();
+  const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  const ang = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
+  const hue = (360 - ang) % 360;
+  estado.hex = rgbAHex(hsv(hue, 1, 1));
+  estado.on = true;
+  estado.modo = { tipo: 'color', id: null };
+  pintarTodo();
+  if (luces.conectado) { luces.encender(true); luces.color(...hexARgb(estado.hex), estado.brillo); }
+}
+rueda.addEventListener('pointerdown', e => { rueda.setPointerCapture(e.pointerId); desdeRueda(e); });
+rueda.addEventListener('pointermove', e => { if (rueda.hasPointerCapture(e.pointerId)) desdeRueda(e); });
+rueda.addEventListener('pointerup', () => aplicar());
+$('#centro').addEventListener('click', () => { estado.on = !estado.on; aplicar(); });
+
+// power, sliders
+$('#btnPower').addEventListener('click', () => { estado.on = !estado.on; aplicar(); });
+$('#brillo').value = estado.brillo;
+$('#velocidad').value = estado.vel;
+$('#brillo').addEventListener('input', e => {
+  estado.brillo = +e.target.value; pintarTodo();
+  if (luces.conectado) {
+    luces.brillo(estado.brillo);
+    if (estado.modo.tipo === 'color') luces.color(...hexARgb(estado.hex), estado.brillo);
+  }
+});
+$('#velocidad').addEventListener('input', e => {
+  estado.vel = +e.target.value; pintarTodo();
+  if (luces.conectado && estado.modo.tipo === 'efecto') { luces.velocidad(estado.vel); luces.modo(estado.modo.id, estado.vel); }
+});
+for (const id of ['brillo', 'velocidad']) $('#' + id).addEventListener('change', guardar);
+
+// bienvenida en los faros
+$('#btnBienvenida').addEventListener('click', () => {
+  estado.on = true;
+  pintarTodo();
+  if (luces.conectado) luces.encender(true);
+  bienvenidaDesde = performance.now();
+  if (!luces.conectado) aviso('Así se vería en los faros. Conéctalos para verlo en el carro.');
+});
+
+// ajustes
+$('#btnIntro').addEventListener('click', () => { scrollTo(0, 0); correrIntro({ sinDestellos: estado.sinDestellos, color: estado.hex }); });
+$('#sinDestellos').checked = estado.sinDestellos;
+$('#sinDestellos').addEventListener('change', e => { estado.sinDestellos = e.target.checked; guardar(); });
+$('#protocolo').value = estado.protocolo;
+$('#protocolo').addEventListener('change', e => {
+  estado.protocolo = e.target.value; luces.forzar = estado.protocolo; guardar();
+  construirEfectos(); pintarTodo();
+  if (luces.conectado) aviso('Desconecta y vuelve a conectar para usar este protocolo.');
+});
+
+// ---------------- conexión ----------------
+const btnEstado = $('#btnEstado');
+function pintarConexion(ocupado = false) {
+  btnEstado.className = 'estado' + (ocupado ? ' busy' : luces.conectado ? ' ok' : hayBluetooth() ? '' : ' demo');
+  $('#estadoTxt').textContent = ocupado ? 'Buscando…'
+    : luces.conectado ? luces.nombres.join(' + ')
+    : hayBluetooth() ? 'Conectar' : 'Demo';
+  $('#btnOtro').hidden = !luces.conectado;
+}
+luces.addEventListener('cambio', () => { pintarConexion(); construirEfectos(); pintarTodo(); });
+luces.addEventListener('reconectado', () => { aviso('Reconectadas'); aplicar(); });
+
+async function conectar() {
+  if (!hayBluetooth()) { mostrarAvisoBt(true); return; }
+  if (luces.conectado) {
+    if (confirm('¿Desconectar las luces?')) luces.desconectar();
+    return;
+  }
+  pintarConexion(true);
+  try {
+    await luces.agregar();
+    aviso(`Conectado: ${luces.nombres.join(', ')} (${luces.proto.nombre})`);
+    aplicar();
+  } catch (e) {
+    if (e.name !== 'NotFoundError') aviso(e.message || 'No se pudo conectar');
+  }
+  pintarConexion();
+}
+btnEstado.addEventListener('click', conectar);
+$('#btnOtro').addEventListener('click', async () => {
+  try { await luces.agregar(); aplicar(); } catch (e) { if (e.name !== 'NotFoundError') aviso(e.message); }
+});
+
+function mostrarAvisoBt(forzar) {
+  if (hayBluetooth()) return;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const box = $('#avisoBt');
+  box.innerHTML = ios
+    ? `<b>Safari no deja usar Bluetooth.</b> Apple lo bloquea en todas las páginas web, aunque estén instaladas. Abre esta misma dirección en la app gratis <b>Bluefy – Web BLE Browser</b> y ahí sí conecta con las luces. Aquí puedes probar todo en modo demo.`
+    : `<b>Este navegador no tiene Bluetooth web.</b> Usa Chrome (Android, Mac o PC) o, en iPhone, la app <b>Bluefy</b>. Mientras, todo funciona en modo demo.`;
+  box.hidden = false;
+  if (forzar) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+// ---------------- toast ----------------
+let toastT;
+function aviso(txt) {
+  const t = $('#toast');
+  t.textContent = txt; t.classList.add('ver');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('ver'), 2600);
+}
+
+// ---------------- arranque ----------------
+addEventListener('resize', pintarTodo);
+pintarConexion();
+mostrarAvisoBt(false);
+pintarTodo();
+requestAnimationFrame(bucle);
+correrIntro({ sinDestellos: estado.sinDestellos, color: estado.hex });
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

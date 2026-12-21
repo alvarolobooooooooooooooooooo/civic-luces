@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Civic Si · Luces</title>
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Civic Luces">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<!-- ============ INTRO ============ -->
+<div id="intro" aria-hidden="true">
+  <div class="sirena sirena-l"></div>
+  <div class="sirena sirena-r"></div>
+  <div class="flash"></div>
+  <div class="piso"></div>
+  <div class="leds" id="leds"></div>
+  <div class="linea"></div>
+  <div class="marca">
+    <div class="marca-t" data-t="CIVIC Si">CIVIC Si</div>
+    <div class="marca-s">DRAGON LIGHTS</div>
+  </div>
+  <div class="saltar">toca para saltar</div>
+</div>
+
+<!-- ============ APP ============ -->
+<main id="app">
+  <header class="top">
+    <div>
+      <div class="kicker">Civic Si 2019</div>
+      <h1>Luces</h1>
+    </div>
+    <button id="btnEstado" class="estado" type="button">
+      <span class="punto"></span><span id="estadoTxt">Conectar</span>
+    </button>
+  </header>
+
+  <div id="avisoBt" class="aviso" hidden></div>
+
+  <section class="faro" aria-label="Vista previa">
+    <svg viewBox="0 0 400 170" class="faro-svg">
+      <defs>
+        <linearGradient id="lente" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#1b1e24"/>
+          <stop offset=".55" stop-color="#0a0b0e"/>
+          <stop offset="1" stop-color="#121419"/>
+        </linearGradient>
+        <linearGradient id="cromo" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#3a3f48"/>
+          <stop offset=".5" stop-color="#14161a"/>
+          <stop offset="1" stop-color="#2a2e35"/>
+        </linearGradient>
+        <radialGradient id="proy" cx=".45" cy=".4" r=".6">
+          <stop offset="0" stop-color="#e9f0ff"/>
+          <stop offset=".25" stop-color="#7c8596"/>
+          <stop offset="1" stop-color="#0d0f13"/>
+        </radialGradient>
+        <filter id="glow" x="-30%" y="-80%" width="160%" height="260%">
+          <feGaussianBlur stdDeviation="7"/>
+        </filter>
+        <filter id="glow2" x="-20%" y="-50%" width="140%" height="200%">
+          <feGaussianBlur stdDeviation="2.2"/>
+        </filter>
+      </defs>
+      <!-- carcasa -->
+      <path d="M14 128 L58 46 Q72 24 110 22 L372 26 Q392 28 388 48 L362 112 Q354 132 326 134 L42 146 Q10 148 14 128 Z" fill="url(#lente)" stroke="#2c3038" stroke-width="2"/>
+      <path d="M40 124 L74 60 Q84 44 112 42 L350 46 Q362 47 359 58 L340 104 Q334 116 316 117 L58 128 Q36 130 40 124 Z" fill="url(#cromo)" opacity=".85"/>
+      <!-- proyectores -->
+      <circle cx="250" cy="86" r="23" fill="#07080a" stroke="#30343c" stroke-width="2"/>
+      <circle cx="250" cy="86" r="15" fill="url(#proy)"/>
+      <circle cx="306" cy="84" r="18" fill="#07080a" stroke="#30343c" stroke-width="2"/>
+      <circle cx="306" cy="84" r="11" fill="url(#proy)"/>
+      <!-- tira "dragon" -->
+      <g class="drl">
+        <path id="drlPath" d="M48 120 L82 58 Q90 48 112 47 L352 50" fill="none" stroke-width="14" stroke-linecap="round" filter="url(#glow)" opacity=".9"/>
+        <path d="M48 120 L82 58 Q90 48 112 47 L352 50" fill="none" stroke-width="5" stroke-linecap="round" filter="url(#glow2)"/>
+        <path class="nucleo" d="M48 120 L82 58 Q90 48 112 47 L352 50" fill="none" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M70 124 Q140 118 210 112" fill="none" stroke-width="9" stroke-linecap="round" filter="url(#glow)" opacity=".7"/>
+        <path d="M70 124 Q140 118 210 112" fill="none" stroke-width="3" stroke-linecap="round"/>
+      </g>
+      <!-- reflejo -->
+      <path d="M70 34 Q200 26 360 32" stroke="#fff" stroke-opacity=".12" stroke-width="3" fill="none"/>
+    </svg>
+    <div class="faro-halo"></div>
+    <div class="faro-info"><span id="infoModo">Color fijo</span><span id="infoHex">#FF2A2A</span></div>
+  </section>
+
+  <section class="fila-power">
+    <button id="btnPower" class="power on" type="button" aria-pressed="true">
+      <svg viewBox="0 0 24 24"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <span id="powerTxt">Encendidas</span>
+    </button>
+    <button id="btnBienvenida" class="chip-grande" type="button">
+      <svg viewBox="0 0 24 24"><path d="M4 14h3l2-6 4 12 2-6h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Bienvenida
+    </button>
+  </section>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab activo" data-tab="color" role="tab">Color</button>
+    <button class="tab" data-tab="escenas" role="tab">Escenas</button>
+    <button class="tab" data-tab="efectos" role="tab">Del controlador</button>
+  </nav>
+
+  <!-- COLOR -->
+  <section class="panel activo" data-panel="color">
+    <div class="rueda-wrap">
+      <div class="rueda-caja">
+        <div id="rueda" class="rueda"></div>
+        <button id="centro" class="centro" type="button" aria-label="Prender o apagar"></button>
+        <div id="cursor" class="cursor"></div>
+      </div>
+    </div>
+    <div class="swatches" id="swatches"></div>
+  </section>
+
+  <!-- ESCENAS (las hace la app, funcionan con cualquier controlador) -->
+  <section class="panel" data-panel="escenas">
+    <div class="grid" id="gridEscenas"></div>
+  </section>
+
+  <!-- EFECTOS DEL CONTROLADOR -->
+  <section class="panel" data-panel="efectos">
+    <p class="nota" id="notaEfectos">Efectos que trae el controlador de las luces. Siguen corriendo aunque cierres la app.</p>
+    <div class="grid" id="gridEfectos"></div>
+  </section>
+
+  <section class="sliders">
+    <label class="slider">
+      <span>Brillo</span>
+      <input id="brillo" type="range" min="5" max="100" value="100">
+      <output id="brilloOut">100</output>
+    </label>
+    <label class="slider">
+      <span>Velocidad</span>
+      <input id="velocidad" type="range" min="1" max="100" value="60">
+      <output id="velOut">60</output>
+    </label>
+  </section>
+
+  <section class="ajustes">
+    <button id="btnOtro" class="linea-btn" type="button">Añadir otro controlador</button>
+    <button id="btnIntro" class="linea-btn" type="button">Ver la intro otra vez</button>
+    <label class="linea-btn switch">
+      <span>Intro sin destellos</span>
+      <input id="sinDestellos" type="checkbox">
+    </label>
+    <label class="linea-btn">
+      <span>Protocolo</span>
+      <select id="protocolo">
+        <option value="auto">Automático</option>
+        <option value="elk">ELK-BLEDOM (Lotus Lantern, duoCo)</option>
+        <option value="triones">Triones (Happy Lighting)</option>
+      </select>
+    </label>
+    <p class="pie">Las sirenas rojo/azul son solo para el carro estacionado: en la calle son ilegales.</p>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
