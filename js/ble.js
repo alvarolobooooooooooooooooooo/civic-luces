@@ -2,7 +2,7 @@
 // Los faros "dragon" casi siempre traen uno de estos dos controladores:
 //   ELK-BLEDOM / MELK  → app "Lotus Lantern", "duoCo Strip", "LEDHUE"   (servicio FFF0, escribe en FFF3)
 //   Triones / LEDBLE   → app "Happy Lighting", "LED Hue"                (servicio FFD5, escribe en FFD9)
-// Si tu controlador no responde, mira el README: hay que averiguar cuál es.
+// Si su controlador no responde, mira el README: hay que averiguar cuál es.
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v | 0));
 
@@ -152,7 +152,7 @@ export class Luces extends EventTarget {
       } catch { /* no es este */ }
     }
     server.disconnect();
-    throw new Error('Ese aparato no habla ELK-BLEDOM ni Triones. Mira el README para identificarlo.');
+    throw new Error('Ese aparato no habla ELK-BLEDOM ni Triones. Vea el README para identificarlo.');
   }
 
   async #perdido(ctrl) {

@@ -8,9 +8,9 @@ Abre con una intro de sirenas, una ráfaga de bombero y un encendido de LED esti
 **Safari no deja que ninguna página use Bluetooth**, ni instalada en la pantalla de inicio.
 Es un bloqueo de Apple y no tiene arreglo desde la página. La salida gratis:
 
-1. Instalar **Bluefy – Web BLE Browser** (gratis, App Store).
-2. Abrir en Bluefy la dirección de la app (tiene que ser `https://`).
-3. Tocar **Conectar** y elegir el controlador de las luces.
+1. Instale **Bluefy – Web BLE Browser** (gratis, App Store).
+2. Abra en Bluefy la dirección de la app (tiene que ser `https://`).
+3. Toque **Conectar** y elegir el controlador de las luces.
 
 En Safari la app abre igual, pero en **modo demo** (todo se ve en el faro de la pantalla).
 En Android/Mac/PC con Chrome conecta directo.
@@ -19,15 +19,15 @@ En Android/Mac/PC con Chrome conecta directo.
 
 La app reconoce sola los dos más comunes:
 
-| Si las controlas con la app…            | El controlador es | Nombre en Bluetooth        |
+| Si las controla con la app…            | El controlador es | Nombre en Bluetooth        |
 |-----------------------------------------|-------------------|----------------------------|
 | Lotus Lantern, duoCo Strip, LEDHUE      | ELK-BLEDOM        | `ELK-BLEDOM…`, `MELK…`     |
 | Happy Lighting, LED Hue                 | Triones           | `Triones…`, `LEDBLE…`, `QHM…` |
 
-Si sale «no habla ELK-BLEDOM ni Triones»: instala **nRF Connect** (gratis), conéctate al
-controlador y anota los UUID de servicio. Con eso se agrega el protocolo en `js/ble.js`.
+Si sale «no habla ELK-BLEDOM ni Triones»: instale **nRF Connect** (gratis), conéctese al
+controlador y anote los UUID de servicio. Con eso se agrega el protocolo en `js/ble.js`.
 
-Ojo: **cierra la app original** (Lotus/Happy Lighting) antes de conectar. Estos controladores
+Ojo: **cierre la app original** (Lotus/Happy Lighting) antes de conectar. Estos controladores
 aceptan una sola conexión a la vez.
 
 ## Partes
@@ -35,7 +35,7 @@ aceptan una sola conexión a la vez.
 - **Color**: rueda + colores rápidos; tocar el centro prende/apaga.
 - **Escenas** (las calcula la app, funcionan con cualquier controlador, solo con la app abierta):
   Policía, Bomberos, Ambulancia, Estrobo, Respirar, Latido, Arcoíris, Fuego.
-- **Del controlador**: los efectos de fábrica; siguen aunque cierres la app.
+- **Del controlador**: los efectos de fábrica; siguen aunque cierre la app.
 - **Bienvenida**: la secuencia de la intro, pero en los faros de verdad.
 - Varios controladores a la vez (si cada faro trae el suyo): «Añadir otro controlador».
 
@@ -51,8 +51,8 @@ python3 -m http.server 8765
 
 ## Publicarla gratis (para el iPhone)
 
-Necesita `https`. Lo más simple es GitHub Pages: subir esta carpeta a un repo y activar
-Pages en Settings → Pages → rama `main`. Al cambiar archivos, sube `VERSION` en `sw.js`.
+Necesita `https`. Lo más simple es GitHub Pages: se sube esta carpeta a un repo y se activa
+Pages en Settings → Pages → rama `main`. Al cambiar archivos, suba `VERSION` en `sw.js`.
 
 ## Archivos
 

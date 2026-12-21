@@ -165,7 +165,7 @@ function construirEscenas() {
 }
 function construirEfectos() {
   const p = protoActual();
-  $('#notaEfectos').textContent = `Efectos que trae el controlador (${p.nombre}). Siguen corriendo aunque cierres la app.`;
+  $('#notaEfectos').textContent = `Efectos que trae el controlador (${p.nombre}). Siguen corriendo aunque cierre la app.`;
   $('#gridEfectos').innerHTML = p.modos.map(([nombre, id, cols]) => `
     <button class="carta" type="button" data-tipo="efecto" data-id="${id}">
       <span class="muestra" style="background:${muestraCss(cols)}"></span>
@@ -231,7 +231,7 @@ $('#btnBienvenida').addEventListener('click', () => {
   pintarTodo();
   if (luces.conectado) luces.encender(true);
   bienvenidaDesde = performance.now();
-  if (!luces.conectado) aviso('Así se vería en los faros. Conéctalos para verlo en el carro.');
+  if (!luces.conectado) aviso('Así se vería en los faros. Conéctelos para verlo en el carro.');
 });
 
 // ajustes
@@ -242,7 +242,7 @@ $('#protocolo').value = estado.protocolo;
 $('#protocolo').addEventListener('change', e => {
   estado.protocolo = e.target.value; luces.forzar = estado.protocolo; guardar();
   construirEfectos(); pintarTodo();
-  if (luces.conectado) aviso('Desconecta y vuelve a conectar para usar este protocolo.');
+  if (luces.conectado) aviso('Desconecte y vuelva a conectar para usar este protocolo.');
 });
 
 // ---------------- conexión ----------------
@@ -283,8 +283,8 @@ function mostrarAvisoBt(forzar) {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   const box = $('#avisoBt');
   box.innerHTML = ios
-    ? `<b>Safari no deja usar Bluetooth.</b> Apple lo bloquea en todas las páginas web, aunque estén instaladas. Abre esta misma dirección en la app gratis <b>Bluefy – Web BLE Browser</b> y ahí sí conecta con las luces. Aquí puedes probar todo en modo demo.`
-    : `<b>Este navegador no tiene Bluetooth web.</b> Usa Chrome (Android, Mac o PC) o, en iPhone, la app <b>Bluefy</b>. Mientras, todo funciona en modo demo.`;
+    ? `<b>Safari no deja usar Bluetooth.</b> Apple lo bloquea en todas las páginas web, aunque estén instaladas. Abra esta misma dirección en la app gratis <b>Bluefy – Web BLE Browser</b> y ahí sí conecta con las luces. Aquí puede probar todo en modo demo.`
+    : `<b>Este navegador no tiene Bluetooth web.</b> Use Chrome (Android, Mac o PC) o, en iPhone, la app <b>Bluefy</b>. Mientras, todo funciona en modo demo.`;
   box.hidden = false;
   if (forzar) box.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }

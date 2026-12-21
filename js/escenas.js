@@ -39,7 +39,7 @@ export const ESCENAS = [
     f: patron([[ROJO, 90], [NEGRO, 60], [ROJO, 90], [NEGRO, 160], [AMBAR, 90], [NEGRO, 60], [AMBAR, 90], [NEGRO, 160]]),
   },
   {
-    id: 'estrobo', nombre: 'Estrobo', desc: 'Tu color, a destellos',
+    id: 'estrobo', nombre: 'Estrobo', desc: 'Su color, a destellos',
     muestra: ['var(--c)', '#000', 'var(--c)', '#000', 'var(--c)', '#000'],
     f: (t, vel, base) => ((t * (4 + vel * 14)) % 1 < 0.35 ? base : NEGRO),
   },
@@ -78,7 +78,7 @@ export const ESCENAS = [
 ];
 
 // La secuencia de bienvenida en los faros reales (la misma idea que la intro):
-// sirenas → apagado → encendido por pasos hasta tu color. Devuelve null al terminar.
+// sirenas → apagado → encendido por pasos hasta su color. Devuelve null al terminar.
 export function bienvenida(t, base) {
   const ms = t * 1000;
   const sirena = patron([[ROJO, 70], [NEGRO, 50], [ROJO, 70], [NEGRO, 110], [AZUL, 70], [NEGRO, 50], [AZUL, 70], [NEGRO, 110]]);
