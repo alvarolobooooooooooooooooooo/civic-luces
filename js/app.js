@@ -566,7 +566,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-anotar('Versión 17 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
+anotar('Versión 18 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
   navigator.bluetooth.getAvailability().then(ok => anotar('Bluetooth del teléfono: ' + (ok ? 'disponible' : 'NO disponible (apagado o sin permiso)'))).catch(() => {});
 }
@@ -579,6 +579,24 @@ addEventListener('resize', pintarTodo);
 pintarConexion();
 mostrarAvisoBt(false);
 pintarTodo();
+// Pantalla despierta mientras la app está manejando las luces (escenas y animaciones):
+// en iPhone, si la pantalla se bloquea, Bluefy congela la página y los faros se quedan
+// en el último color. Los efectos del controlador y el color fijo no lo necesitan.
+let candado = null, avisadoCandado = false;
+async function cuidarPantalla() {
+  const hace = luces.conectado && (!!sec || (estado.on && estado.modo.tipo === 'escena'));
+  try {
+    if (hace && !candado && document.visibilityState === 'visible' && navigator.wakeLock) {
+      candado = await navigator.wakeLock.request('screen');
+      candado.addEventListener('release', () => { candado = null; });
+      if (!avisadoCandado) { avisadoCandado = true; anotar('Pantalla despierta mientras corre la escena'); }
+    } else if (!hace && candado) { await candado.release(); candado = null; }
+  } catch (e) {
+    if (!avisadoCandado) { avisadoCandado = true; anotar('Este navegador no deja mantener la pantalla despierta'); }
+  }
+}
+setInterval(cuidarPantalla, 1000);
+document.addEventListener('visibilitychange', cuidarPantalla);
 requestAnimationFrame(bucle);
 verIntro();
 
