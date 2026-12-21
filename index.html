@@ -110,6 +110,11 @@
       <select id="introApp"></select>
     </label>
     <button id="cambiarLados" class="linea-btn" type="button" hidden>Cambiar el orden de los faros (cuál prende primero)</button>
+    <label class="slider ancho">
+      <span>Verde en amarillos y naranjas (menos = más puros)</span>
+      <input id="verdeMezclas" type="range" min="20" max="100" step="5" value="55">
+      <output id="verdeMezclasOut">55 %</output>
+    </label>
     <label class="linea-btn switch">
       <span>Destellos secos (prende y apaga, sin fundido)</span>
       <input id="seco" type="checkbox">

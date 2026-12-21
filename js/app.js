@@ -19,6 +19,7 @@ const estado = Object.assign({
   intro: 'sirenas',      // intro de la pantalla (o 'ninguna')
   inicio: 'sirenas',     // animación de inicio de los faros
   alConectar: true,
+  verdeMezclas: 55,      // % de verde en amarillos/naranjas (el verde de la tira domina)
   seco: true,            // destellos: apagar → color → prender (el controlador funde los cambios de color)
 }, JSON.parse(localStorage.getItem(GUARDADO) || '{}'));
 const guardar = () => localStorage.setItem(GUARDADO, JSON.stringify(estado));
@@ -461,6 +462,16 @@ $('#cambiarLados').addEventListener('click', () => {
   aviso('Lados cambiados: ahora empieza «' + (luces.nombres[0] || 'el otro') + '»');
   if (INICIOS.some(i => i.id === estado.inicio && i.lados)) iniciarSecuencia();
 });
+// amarillos y naranjas puros: cuánto verde llevan las mezclas con rojo
+luces.verdeEnMezclas = estado.verdeMezclas / 100;
+$('#verdeMezclas').value = estado.verdeMezclas;
+$('#verdeMezclasOut').textContent = estado.verdeMezclas + ' %';
+$('#verdeMezclas').addEventListener('input', e => {
+  estado.verdeMezclas = +e.target.value; luces.verdeEnMezclas = estado.verdeMezclas / 100;
+  $('#verdeMezclasOut').textContent = estado.verdeMezclas + ' %';
+  if (luces.conectado && estado.modo.tipo === 'color') luces.color(...hexARgb(estado.hex), estado.brillo);
+});
+$('#verdeMezclas').addEventListener('change', guardar);
 $('#seco').checked = estado.seco;
 $('#seco').addEventListener('change', e => { estado.seco = e.target.checked; guardar(); });
 $('#sinDestellos').checked = estado.sinDestellos;
@@ -555,7 +566,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-anotar('Versión 16 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
+anotar('Versión 17 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
   navigator.bluetooth.getAvailability().then(ok => anotar('Bluetooth del teléfono: ' + (ok ? 'disponible' : 'NO disponible (apagado o sin permiso)'))).catch(() => {});
 }

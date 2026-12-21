@@ -377,6 +377,14 @@ export class Luces extends EventTarget {
   en(i, fn) { this.#solo = i; try { fn(); } finally { this.#solo = null; } }
   // tras mandar cosas con la luz apagada no se sabe en qué modo quedó
   olvidarModo() { this.#cada(c => { c.modoActual = null; }); }
+  // El chip verde de la tira alumbra mucho más que el rojo: en las mezclas con rojo
+  // (amarillo, naranja, ámbar) el verde se come el color y se ven los dos por separado.
+  // Se baja el verde solo cuando hay rojo; el verde puro y los demás quedan igual.
+  verdeEnMezclas = 0.55;
+  corregir(r, g, b) {
+    if (r > 0 && g > 0 && b === 0) return [r, Math.round(g * this.verdeEnMezclas), b];
+    return [r, g, b];
+  }
   get cantidad() { return this.lista.filter(c => c.device.gatt.connected).length; }
   intercambiarLados() { this.lista.reverse(); this.#avisar(); }
   // cuántos comandos cuesta poner este color (cambiar de modo cuesta más)
@@ -406,7 +414,8 @@ export class Luces extends EventTarget {
         return;
       }
       if (p.solido && c.modoActual !== 'solido') { c.mandar('modo', p.solido()); c.modoActual = 'solido'; }
-      c.mandar('color', p.color(r, g, b, brillo));
+      const [r2, g2, b2] = this.corregir(r, g, b);
+      c.mandar('color', p.color(r2, g2, b2, brillo));
     });
   }
   // bytes tal cual (pruebas desde Ajustes); fuerza a reponer el modo después
