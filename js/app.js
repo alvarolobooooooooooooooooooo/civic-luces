@@ -552,7 +552,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-anotar('Versión 14 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
+anotar('Versión 15 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
   navigator.bluetooth.getAvailability().then(ok => anotar('Bluetooth del teléfono: ' + (ok ? 'disponible' : 'NO disponible (apagado o sin permiso)'))).catch(() => {});
 }

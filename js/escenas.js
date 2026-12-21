@@ -42,6 +42,23 @@ function lados(izq, der, solo) {
   return (t, vel, base, lado) => (lado === 0 ? fi : lado === 1 ? fd : fs)(t, vel);
 }
 
+// Ritmo por turnos: cada turno = [lado 'i' | 'd', cuántos golpes]. Los faros se
+// contestan: el izquierdo da 2, el derecho 1, etc. Con un solo faro van todos seguidos.
+// 'base' = el color que tenga elegido.
+function turnos(lista, golpe = 220, entre = 180, pausa = 320) {
+  const izq = [], der = [], solo = [];
+  for (const [lado, n] of lista) {
+    const g = [];
+    for (let k = 0; k < n; k++) { g.push(['base', golpe]); g.push([NEGRO, k < n - 1 ? entre : pausa]); }
+    const dur = g.reduce((s, x) => s + x[1], 0);
+    (lado === 'i' ? izq : der).push(...g);
+    (lado === 'i' ? der : izq).push([NEGRO, dur]);
+    solo.push(...g);
+  }
+  const con = (pasos, base) => pasos.map(([c, d]) => [c === 'base' ? base : c, d]);
+  return (t, vel, base, l) => patron(con(l === 0 ? izq : l === 1 ? der : solo, base))(t, vel);
+}
+
 export const ESCENAS = [
   {
     id: 'policia', nombre: 'Policía', desc: 'Rojo y azul alternando · con dos faros: rojo izquierda, azul derecha',
@@ -82,9 +99,14 @@ export const ESCENAS = [
     f: lados([[ROJO, 380], [NEGRO, 380]], [[NEGRO, 380], [AMBAR, 380]], [[ROJO, 380], [AMBAR, 380]]),
   },
   {
-    id: 'estrobo', nombre: 'Estrobo', desc: 'Su color, a destellos',
-    muestra: ['var(--c)', '#000', 'var(--c)', '#000', 'var(--c)', '#000'],
-    f: (t, vel, base) => patron([[base, 260], [NEGRO, 260]])(t, vel),
+    id: 'estrobo', nombre: 'Estrobo', desc: 'Ráfagas de 2, 1 y 3 · con dos faros se contestan',
+    muestra: ['var(--c)', '#000', 'var(--c)', '#000', '#000', 'var(--c)', '#000', '#000'], lados: true,
+    f: turnos([['i', 2], ['d', 1], ['i', 1], ['d', 2], ['i', 3], ['d', 1], ['i', 1], ['d', 3]]),
+  },
+  {
+    id: 'estrobo2', nombre: 'Estrobo cruzado', desc: 'Uno y uno, luego ráfagas de 3 de cada lado',
+    muestra: ['var(--c)', '#000', 'var(--c)', '#000', 'var(--c)', 'var(--c)', 'var(--c)', '#000'], lados: true,
+    f: turnos([['i', 1], ['d', 1], ['i', 1], ['d', 1], ['i', 3], ['d', 3], ['i', 2], ['d', 2]], 220, 170, 260),
   },
   {
     id: 'respirar', nombre: 'Respirar', desc: 'Sube y baja suave',
