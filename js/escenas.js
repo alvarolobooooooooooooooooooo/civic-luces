@@ -45,14 +45,14 @@ function lados(izq, der, solo) {
   return (t, vel, base, lado) => (lado === 0 ? fi : lado === 1 ? fd : fs)(t, vel);
 }
 
-// Ritmo por turnos: cada turno = [lado 'i' | 'd', cuántos golpes]. Los faros se
+// Ritmo por turnos: cada turno = [lado 'i' | 'd', cuántos golpes, color (opcional)]. Los faros se
 // contestan: el izquierdo da 2, el derecho 1, etc. Con un solo faro van todos seguidos.
 // 'base' = el color que tenga elegido.
 function turnos(lista, golpe = 220, entre = 180, pausa = 320, minimo = PASO_MIN) {
   const izq = [], der = [], solo = [];
-  for (const [lado, n] of lista) {
+  for (const [lado, n, color = 'base'] of lista) {
     const g = [];
-    for (let k = 0; k < n; k++) { g.push(['base', golpe]); g.push([NEGRO, k < n - 1 ? entre : pausa]); }
+    for (let k = 0; k < n; k++) { g.push([color, golpe]); g.push([NEGRO, k < n - 1 ? entre : pausa]); }
     const dur = g.reduce((s, x) => s + x[1], 0);
     (lado === 'i' ? izq : der).push(...g);
     (lado === 'i' ? der : izq).push([NEGRO, dur]);
@@ -64,9 +64,14 @@ function turnos(lista, golpe = 220, entre = 180, pausa = 320, minimo = PASO_MIN)
 
 export const ESCENAS = [
   {
-    id: 'policia', nombre: 'Policía', desc: 'Rojo y azul alternando · con dos faros: rojo izquierda, azul derecha',
-    muestra: ['#f00', '#f00', '#00f', '#00f'], lados: true,
-    f: lados([[ROJO, 350], [NEGRO, 350]], [[NEGRO, 350], [AZUL, 350]], [[ROJO, 350], [AZUL, 350]]),
+    id: 'policia', nombre: 'Policía', desc: 'Ráfagas rápidas rojo / azul · con dos faros: rojo izquierda, azul derecha',
+    muestra: ['#f00', '#000', '#f00', '#000', '#00f', '#000', '#00f', '#000'], lados: true,
+    // como las barras de patrulla: 3 golpes de cada lado, y luego uno y uno.
+    // Con dos faros cada uno queda en su color y puede ir a velocidad de estrobo.
+    f: turnos([
+      ['i', 3, ROJO], ['d', 3, AZUL], ['i', 3, ROJO], ['d', 3, AZUL],
+      ['i', 1, ROJO], ['d', 1, AZUL], ['i', 1, ROJO], ['d', 1, AZUL], ['i', 1, ROJO], ['d', 1, AZUL],
+    ], 100, 80, 130, PASO_ESTROBO),
   },
   {
     id: 'policia2', nombre: 'Policía doble', desc: 'Dos golpes de cada lado, turnándose',

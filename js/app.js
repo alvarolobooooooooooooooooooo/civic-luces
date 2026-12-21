@@ -574,7 +574,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-const VERSION_APP = 20;
+const VERSION_APP = 21;
 $('#versionTxt').textContent = 'Versión ' + VERSION_APP;
 anotar('Versión ' + VERSION_APP + ' · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
