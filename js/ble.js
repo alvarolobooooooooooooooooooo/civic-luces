@@ -62,6 +62,8 @@ const banlanx3 = {
   // LED blanco propio (el botón del bombillo en BanlanX)
   modoBlanco: () => v3(0x15, 0xcc),
   blanco: (nivel, p) => v3(0x21, clamp(nivel * p / 100, 0, 255), 0xff),
+  // pide el estado (responde por notificación: efecto, color, blanco frío/cálido…)
+  consulta: () => [0x1d, 0x00],
   // la lista de efectos de esta variante no está documentada: van por número
   modos: Array.from({ length: 16 }, (_, i) => [`Efecto ${i + 1}`, i + 1, ARCO.slice(i % 3, i % 3 + 3)])
     .concat([['Música 1', 0x65, ['#0f0', '#ff0', '#f00']], ['Música 2', 0x66, ARCO], ['Música 3', 0x67, ['#000', '#f00', '#000']]]),
@@ -170,6 +172,32 @@ class Controlador {
     this.pendientes = new Map(); // tipo → bytes (el más nuevo gana)
     this.ocupado = false;
     this.modoActual = null; // 'solido' | 'blanco' | 'efecto'
+    this.trozos = null;
+  }
+  // escucha lo que responde el controlador y lo anota en el registro
+  async escuchar() {
+    try {
+      this.caract.addEventListener('characteristicvaluechanged', e => this.#respuesta(e.target.value));
+      await this.caract.startNotifications();
+    } catch (e) { anotar('Sin respuestas del controlador: ' + err(e)); }
+  }
+  #respuesta(dv) {
+    const b = [...new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)];
+    anotar('Respuesta: ' + b.map(x => x.toString(16).padStart(2, '0')).join(' '));
+    if (this.proto.variante !== 'v3') return;
+    // v3: [paquete, largo total, largo de este, datos…]; los siguientes: [paquete, largo, datos…]
+    if (b[0] === 1) this.trozos = { largo: b[1], datos: b.slice(3) };
+    else if (this.trozos) this.trozos.datos.push(...b.slice(2));
+    const t = this.trozos;
+    if (!t || t.datos.length < t.largo) return;
+    const d = t.datos, h = x => '0x' + x.toString(16).padStart(2, '0');
+    anotar(`Estado: ${d[0] ? 'prendido' : 'apagado'}, brillo ${d[1]}, efecto ${h(d[4])}, auto ${d[5]}, RGB ${d[6]},${d[7]},${d[8]}, blanco frío ${d[t.largo - 2]}, blanco cálido ${d[t.largo - 1]}`);
+    this.trozos = null;
+  }
+  async consultar() {
+    if (!this.proto.consulta) { anotar('Este protocolo no sabe pedir el estado'); return; }
+    try { await this.caract.writeValue(new Uint8Array(this.proto.consulta())); anotar('Pidiendo el estado…'); }
+    catch (e) { anotar('No pude pedir el estado: ' + err(e)); }
   }
   ponerCaract(c) {
     this.caract = c;
@@ -295,7 +323,11 @@ export class Luces extends EventTarget {
         const srv = await server.getPrimaryService(uuid(p.servicio));
         const c = await srv.getCharacteristic(uuid(p.caract));
         anotar(`Listo: ${p.nombre}${p.variante ? ' ' + p.variante : ''}`);
-        return new Controlador(device, c, p);
+        const ctrl = new Controlador(device, c, p);
+        // antes de mandarle nada: ¿cómo lo dejó BanlanX? (queda en el registro)
+        await ctrl.escuchar();
+        if (p.consulta) { await ctrl.consultar(); await dormir(500); }
+        return ctrl;
       } catch (e) { anotar(`No es ${clave}: ${err(e)}`); }
     }
     // para diagnosticar: qué servicios ofrece
@@ -343,10 +375,15 @@ export class Luces extends EventTarget {
   // clave distinta = no se funden entre sí (para apagar → color → prender en orden)
   encender(on, clave = 'power') { this.#cada((c, p) => c.mandar(clave, p.encender(on))); }
   // Blanco puro (r = g = b) va por el LED blanco propio si el controlador lo tiene
-  color(r, g, b, brillo = 100) {
+  // ledBlanco=false en animaciones: cambiar de modo toma 4 comandos y no alcanza en un paso
+  color(r, g, b, brillo = 100, ledBlanco = true) {
     this.#cada((c, p) => {
-      if (p.blanco && r === g && g === b && r > 0) {
-        if (c.modoActual !== 'blanco') { c.mandar('modo', p.modoBlanco()); c.modoActual = 'blanco'; }
+      if (ledBlanco && p.blanco && r === g && g === b && r > 0) {
+        if (c.modoActual !== 'blanco') {
+          // primero el RGB a cero, si no el blanco se suma al blanco de colores
+          if (p.solido) { c.mandar('solido0', p.solido()); c.mandar('rgb0', p.color(0, 0, 0, brillo)); }
+          c.mandar('modo', p.modoBlanco()); c.modoActual = 'blanco';
+        }
         c.mandar('color', p.blanco(r, brillo));
         return;
       }
@@ -354,7 +391,18 @@ export class Luces extends EventTarget {
       c.mandar('color', p.color(r, g, b, brillo));
     });
   }
-  brillo(v) { this.#cada((c, p) => p.brillo && c.mandar('brillo', p.brillo(v))); }
+  // bytes tal cual (pruebas desde Ajustes); fuerza a reponer el modo después
+  crudo(lista) {
+    this.#cada(c => { c.modoActual = null; lista.forEach((b, i) => c.mandar('crudo' + i, b)); });
+    anotar('Mandé: ' + lista.map(b => b.map(x => x.toString(16).padStart(2, '0')).join(' ')).join(' | '));
+  }
+  leerEstado() { this.#cada(c => c.consultar()); }
+  brillo(v) {
+    this.#cada((c, p) => {
+      if (c.modoActual === 'blanco' && p.blanco) c.mandar('color', p.blanco(255, v));
+      else if (p.brillo) c.mandar('brillo', p.brillo(v));
+    });
+  }
   modo(m, vel) {
     this.#cada((c, p) => { c.modoActual = 'efecto'; c.pendientes.delete('color'); c.mandar('modo', p.modo(m, vel)); });
   }

@@ -1,6 +1,6 @@
 // Guarda la app para que abra sin internet (en el carro muchas veces no hay señal).
 // Cambia VERSION cada vez que actualices archivos.
-const VERSION = 'civic-luces-10';
+const VERSION = 'civic-luces-11';
 const ARCHIVOS = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/ble.js', 'js/escenas.js', 'js/intro.js', 'js/faro.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
