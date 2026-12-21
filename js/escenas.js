@@ -1,17 +1,27 @@
-// Escenas que calcula la app cuadro por cuadro y manda como colores.
+// Escenas que calcula la app y manda como colores.
 // Funcionan con cualquier controlador, pero solo mientras la app está abierta.
 // Cada escena: f(t en segundos, velocidad 0..1, colorBase [r,g,b]) → [r,g,b]
+//
+// REGLA (aprendida en el carro con un BanlanX SP624E): el controlador acepta un
+// comando cada ~55 ms y además tarda en aplicarlo. Un paso de menos de ~200 ms
+// no se alcanza a ver y, peor, el comando siguiente lo pisa (así se perdía el
+// azul de las sirenas). Por eso aquí NINGÚN paso dura menos de PASO_MIN.
 
-const ROJO = [255, 0, 0], AZUL = [0, 40, 255], BLANCO = [255, 255, 255], NEGRO = [0, 0, 0];
-const AMBAR = [255, 110, 0];
+export const PASO_MIN = 200;
 
-// patrón de destellos: lista de [color, duración en ms]
+const ROJO = [255, 0, 0], AZUL = [0, 0, 255], BLANCO = [255, 255, 255], NEGRO = [0, 0, 0];
+const AMBAR = [255, 100, 0];
+
+// patrón: lista de [color, duración en ms]. La velocidad lo acelera, pero nunca
+// por debajo de PASO_MIN.
 function patron(pasos) {
-  const total = pasos.reduce((s, p) => s + p[1], 0);
-  return (t, vel) => {
-    const ms = (t * 1000 * (0.5 + vel)) % total;
+  return (t, vel = 0.5) => {
+    const f = 0.6 + 0.8 * vel;
+    const durs = pasos.map(p => Math.max(PASO_MIN, p[1] / f));
+    const total = durs.reduce((s, d) => s + d, 0);
+    const ms = (t * 1000) % total;
     let acc = 0;
-    for (const [c, d] of pasos) { acc += d; if (ms < acc) return c; }
+    for (let i = 0; i < pasos.length; i++) { acc += durs[i]; if (ms < acc) return pasos[i][0]; }
     return NEGRO;
   };
 }
@@ -21,166 +31,162 @@ function hsv(h, s, v) {
   return [f(5), f(3), f(1)].map(x => Math.round(x * 255));
 }
 const mezcla = (a, b, k) => a.map((x, i) => Math.round(x + (b[i] - x) * k));
+// redondea a escalones para que las transiciones suaves no saturen el Bluetooth
+const escalon = (x, n = 12) => Math.round(x * n) / n;
 
 export const ESCENAS = [
   {
-    id: 'policia', nombre: 'Policía', desc: 'Rojo y azul, doble destello',
-    muestra: ['#f00', '#000', '#f00', '#000', '#03f', '#000', '#03f', '#000'],
-    f: patron([[ROJO, 70], [NEGRO, 50], [ROJO, 70], [NEGRO, 120], [AZUL, 70], [NEGRO, 50], [AZUL, 70], [NEGRO, 120]]),
+    id: 'policia', nombre: 'Policía', desc: 'Rojo y azul alternando',
+    muestra: ['#f00', '#f00', '#00f', '#00f'],
+    f: patron([[ROJO, 350], [AZUL, 350]]),
   },
   {
-    id: 'bomberos', nombre: 'Bomberos', desc: 'Rojo y blanco, rápido',
-    muestra: ['#f00', '#000', '#fff', '#000', '#f00', '#000', '#fff'],
-    f: patron([[ROJO, 60], [NEGRO, 40], [ROJO, 60], [NEGRO, 40], [ROJO, 60], [NEGRO, 90], [BLANCO, 40], [NEGRO, 40], [BLANCO, 40], [NEGRO, 130]]),
+    id: 'policia2', nombre: 'Policía doble', desc: 'Dos golpes rojo, dos azul',
+    muestra: ['#f00', '#000', '#f00', '#00f', '#000', '#00f'],
+    f: patron([[ROJO, 220], [NEGRO, 200], [ROJO, 220], [AZUL, 220], [NEGRO, 200], [AZUL, 220]]),
+  },
+  {
+    id: 'bomberos', nombre: 'Bomberos', desc: 'Rojo y blanco alternando',
+    muestra: ['#f00', '#f00', '#fff', '#f00', '#f00', '#fff'],
+    f: patron([[ROJO, 300], [BLANCO, 220], [ROJO, 300], [NEGRO, 200]]),
   },
   {
     id: 'ambulancia', nombre: 'Ambulancia', desc: 'Rojo y ámbar',
-    muestra: ['#f00', '#000', '#f60', '#000'],
-    f: patron([[ROJO, 90], [NEGRO, 60], [ROJO, 90], [NEGRO, 160], [AMBAR, 90], [NEGRO, 60], [AMBAR, 90], [NEGRO, 160]]),
+    muestra: ['#f00', '#f00', '#f60', '#f60'],
+    f: patron([[ROJO, 380], [AMBAR, 380]]),
   },
   {
     id: 'estrobo', nombre: 'Estrobo', desc: 'Su color, a destellos',
     muestra: ['var(--c)', '#000', 'var(--c)', '#000', 'var(--c)', '#000'],
-    f: (t, vel, base) => ((t * (4 + vel * 14)) % 1 < 0.35 ? base : NEGRO),
+    f: (t, vel, base) => patron([[base, 260], [NEGRO, 260]])(t, vel),
   },
   {
     id: 'respirar', nombre: 'Respirar', desc: 'Sube y baja suave',
     muestra: ['#000', 'var(--c)', '#000'],
     f: (t, vel, base) => {
-      const k = (1 - Math.cos(t * Math.PI * 2 * (0.15 + vel * 0.6))) / 2;
-      return mezcla(NEGRO, base, 0.05 + 0.95 * k * k);
+      const k = (1 - Math.cos(t * Math.PI * 2 * (0.12 + vel * 0.35))) / 2;
+      return mezcla(NEGRO, base, escalon(0.05 + 0.95 * k * k));
     },
   },
   {
     id: 'latido', nombre: 'Latido', desc: 'Doble golpe, como corazón',
     muestra: ['#000', 'var(--c)', '#000', 'var(--c)', '#000', '#000', '#000'],
-    f: (t, vel, base) => {
-      const p = (t * (0.6 + vel * 1.2)) % 1;
-      const golpe = (c, w) => Math.exp(-((p - c) ** 2) / w);
-      return mezcla(NEGRO, base, Math.min(1, golpe(0.1, 0.002) + 0.7 * golpe(0.28, 0.003)));
-    },
+    f: (t, vel, base) => patron([[base, 220], [NEGRO, 200], [mezcla(NEGRO, base, 0.6), 220], [NEGRO, 900]])(t, vel),
   },
   {
     id: 'arcoiris', nombre: 'Arcoíris', desc: 'Recorre todos los colores',
     muestra: ['#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f', '#f00'],
-    f: (t, vel) => hsv((t * (20 + vel * 160)) % 360, 1, 1),
+    f: (t, vel) => hsv(Math.round((t * (15 + vel * 60)) / 10) * 10 % 360, 1, 1),
   },
   {
     id: 'fuego', nombre: 'Fuego', desc: 'Parpadeo naranja vivo',
     muestra: ['#f30', '#f80', '#e20', '#fa0', '#f40'],
     f: (t, vel) => {
-      const s = t * (3 + vel * 9);
-      const n = (Math.sin(s * 2.1) + Math.sin(s * 3.7 + 1) + Math.sin(s * 7.3 + 2)) / 3;
-      const k = 0.55 + 0.45 * n;
-      return [255, Math.round(40 + 90 * k), 0].map((x, i) => Math.round(x * (0.6 + 0.4 * k)));
+      // un cambio cada ~250 ms, no cada cuadro
+      const s = Math.floor(t * 1000 / Math.max(PASO_MIN, 420 - vel * 200));
+      const n = (Math.sin(s * 12.9898) * 43758.5453) % 1;
+      const k = 0.55 + 0.45 * Math.abs(n);
+      return [255, Math.round(30 + 110 * k), 0].map(x => Math.round(x * (0.55 + 0.45 * k)));
     },
   },
 ];
-
-// La secuencia de bienvenida en los faros reales (la misma idea que la intro):
-// sirenas → apagado → encendido por pasos hasta su color. Devuelve null al terminar.
-export function bienvenida(t, base) {
-  const ms = t * 1000;
-  const sirena = patron([[ROJO, 70], [NEGRO, 50], [ROJO, 70], [NEGRO, 110], [AZUL, 70], [NEGRO, 50], [AZUL, 70], [NEGRO, 110]]);
-  if (ms < 1180) return sirena(t, 0.5);
-  if (ms < 1500) return [BLANCO, NEGRO, BLANCO, NEGRO][Math.floor((ms - 1180) / 80)] || NEGRO;
-  if (ms < 1800) return NEGRO;
-  if (ms < 2600) { const k = (ms - 1800) / 800; return mezcla(NEGRO, BLANCO, k * k); }
-  if (ms < 3300) return mezcla(BLANCO, base, (ms - 2600) / 700);
-  return null;
-}
-
-export { hsv };
 
 // ======================= ANIMACIONES DE INICIO DE LAS LUCES =======================
 // Lo que hacen los faros DE VERDAD al conectar (o al tocar "Bienvenida").
-// paso(ms, base) → { c: [r,g,b] }   color de toda la tira en ese instante
-//               o { efecto: 'cometa', c, chase }  usar un efecto del controlador que
-//                 recorre la tira (si el controlador no lo tiene, se usa `c`)
-// chase = posición 0..1 de la luz que corre (solo para la vista previa)
-// Los destellos duran ≥ 70 ms: el Bluetooth de BanlanX acepta ~18 comandos por segundo.
+// Se escriben como una lista de pasos: [color o función, duración en ms]
+//   - color fijo:      [ROJO, 300]
+//   - fundido:         [{ de: NEGRO, a: BLANCO }, 1200]   (va en escalones)
+//   - fundido a "su color": usar la palabra 'base'
+//   - su color a media luz: { escala: 0.4 }
+// Un paso { efecto: 'cometa' } usa un efecto del controlador que recorre la tira;
+// si el controlador no lo tiene, se usa el `respaldo`.
 
-const lin = x => Math.max(0, Math.min(1, x));
-const ss = x => { x = lin(x); return x * x * (3 - 2 * x); };
-function pulso(ms, a, d) { return ms >= a && ms < a + d ? 1 : 0; }
+const B = 'base';
+function secuencia(pasos) {
+  const dur = pasos.reduce((s, p) => s + p[1], 0);
+  function paso(ms, base, conEfecto = true) {
+    const col = c => (c === B ? base : c);
+    let acc = 0;
+    for (const [p, d] of pasos) {
+      if (ms < acc + d) {
+        const k = (ms - acc) / d;
+        if (p && p.efecto) {
+          if (conEfecto) return { efecto: p.efecto, c: BLANCO, chase: (ms / 850) % 1 };
+          return paso_respaldo(p.respaldo, ms - acc, base);
+        }
+        if (p && p.escala) return { c: mezcla(NEGRO, base, p.escala) };
+        if (p && p.de) return { c: mezcla(col(p.de), col(p.a), escalon(k * k * (3 - 2 * k), 10)) };
+        return { c: col(p) };
+      }
+      acc += d;
+    }
+    return { c: base };
+  }
+  function paso_respaldo(lista, ms, base) {
+    let acc = 0;
+    for (const [c, d] of lista) { if (ms < acc + d) return { c: c === B ? base : c }; acc += d; }
+    return { c: base };
+  }
+  return { dur, paso };
+}
+
+// escalera de blanco: imita la luz que "llena" la tira cuando no hay efecto cometa
+const ESCALERA = [[[50, 50, 50], 260], [[110, 110, 110], 260], [[180, 180, 180], 260], [BLANCO, 260],
+  [NEGRO, 220], [[110, 110, 110], 220], [BLANCO, 300]];
 
 export const INICIOS = [
   {
-    id: 'sirenas', nombre: 'Sirenas', desc: 'Policía, bombero y enciende', destellos: true, dur: 3300,
-    paso: (ms, base) => ({ c: bienvenida(ms / 1000, base) || base }),
+    id: 'sirenas', nombre: 'Sirenas', desc: 'Rojo/azul, blanco y enciende', destellos: true,
+    ...secuencia([
+      [ROJO, 300], [AZUL, 300], [ROJO, 300], [AZUL, 300], [ROJO, 300], [AZUL, 300],
+      [BLANCO, 220], [NEGRO, 200], [BLANCO, 220], [NEGRO, 400],
+      [{ de: NEGRO, a: B }, 1100],
+    ]),
   },
   {
-    id: 'lujo', nombre: 'Encendido de lujo', desc: 'Sube lento en blanco y pasa a su color', dur: 3600,
-    paso(ms, base) {
-      if (ms < 250) return { c: NEGRO };
-      if (ms < 1900) { const k = ss((ms - 250) / 1650); return { c: mezcla(NEGRO, BLANCO, k * k) }; }
-      if (ms < 2400) return { c: BLANCO };
-      return { c: mezcla(BLANCO, base, ss((ms - 2400) / 1200)) };
-    },
+    id: 'lujo', nombre: 'Encendido de lujo', desc: 'Sube lento en blanco y pasa a su color',
+    ...secuencia([[NEGRO, 300], [{ de: NEGRO, a: BLANCO }, 1600], [BLANCO, 500], [{ de: BLANCO, a: B }, 1200]]),
   },
   {
-    id: 'saludo', nombre: 'Doble saludo', desc: 'Dos destellos, pausa y enciende', dur: 2900,
-    paso(ms, base) {
-      if (pulso(ms, 200, 110) || pulso(ms, 480, 110)) return { c: BLANCO };
-      if (ms < 1100) return { c: NEGRO };
-      return { c: mezcla(NEGRO, base, ss((ms - 1100) / 1500)) };
-    },
+    id: 'saludo', nombre: 'Doble saludo', desc: 'Dos destellos, pausa y enciende',
+    ...secuencia([[NEGRO, 200], [BLANCO, 250], [NEGRO, 220], [BLANCO, 250], [NEGRO, 600], [{ de: NEGRO, a: B }, 1300]]),
   },
   {
-    id: 'secuencial', nombre: 'Secuencial', desc: 'La luz corre por la tira', dur: 3800,
-    paso(ms, base) {
-      if (ms < 2600) {
-        const chase = (ms / 850) % 1;
-        // respaldo para controladores sin ese efecto: un pulso por vuelta
-        const k = 0.25 + 0.75 * Math.pow(Math.sin(Math.PI * chase), 4);
-        return { efecto: 'cometa', c: mezcla(NEGRO, BLANCO, k), chase };
-      }
-      return { c: mezcla(BLANCO, base, ss((ms - 2600) / 1100)) };
-    },
+    id: 'secuencial', nombre: 'Secuencial', desc: 'La luz llena la tira por pasos',
+    ...secuencia([[{ efecto: 'cometa', respaldo: ESCALERA }, 1780], [{ de: BLANCO, a: B }, 1000]]),
   },
   {
-    id: 'latido', nombre: 'Latido', desc: 'Tres latidos que crecen', dur: 3600,
-    paso(ms, base) {
-      for (const [a, amp] of [[250, 0.35], [1050, 0.65], [1850, 1]]) {
-        if (pulso(ms, a, 120)) return { c: mezcla(NEGRO, base, amp) };
-        if (pulso(ms, a + 220, 120)) return { c: mezcla(NEGRO, base, amp * 0.7) };
-      }
-      if (ms < 2600) return { c: NEGRO };
-      return { c: mezcla(NEGRO, base, ss((ms - 2600) / 900)) };
-    },
+    id: 'latido', nombre: 'Latido', desc: 'Tres latidos que crecen',
+    ...secuencia([
+      [NEGRO, 250], [{ escala: 0.35 }, 220], [NEGRO, 200], [{ escala: 0.25 }, 220], [NEGRO, 450],
+      [{ escala: 0.65 }, 220], [NEGRO, 200], [{ escala: 0.45 }, 220], [NEGRO, 450],
+      [B, 260], [NEGRO, 200], [B, 260], [NEGRO, 400], [{ de: NEGRO, a: B }, 700],
+    ]),
   },
   {
-    id: 'arcoiris', nombre: 'Arcoíris turbo', desc: 'Gira rapidísimo y frena en su color', dur: 3300,
-    paso(ms, base) {
-      if (ms < 2500) {
-        const x = ms / 2500;
-        return { c: hsv((900 * (1 - (1 - x) * (1 - x))) % 360, 1, 1) };
-      }
-      return { c: mezcla(hsv(900 % 360, 1, 1), base, ss((ms - 2500) / 700)) };
-    },
+    id: 'arcoiris', nombre: 'Arcoíris turbo', desc: 'Pasa por todos los colores y frena en el suyo',
+    ...secuencia([
+      ...[0, 30, 60, 120, 180, 220, 270, 300].map(h => [hsv(h, 1, 1), 200]),
+      ...[0, 60, 120, 180, 240, 300].map(h => [hsv(h, 1, 1), 300]),
+      [{ de: hsv(300, 1, 1), a: B }, 700],
+    ]),
   },
   {
-    id: 'bomberos', nombre: 'Estrobo bombero', desc: 'Rojo y blanco que acelera', destellos: true, dur: 3100,
-    paso(ms, base) {
-      if (ms < 2400) {
-        // el periodo baja de 300 ms a 150 ms
-        const x = ms / 2400, fase = (300 * x - 75 * x * x) / 150; // integral de la frecuencia
-        const n = Math.floor(fase * 2.2), on = (fase * 2.2) % 1 < 0.5;
-        return { c: on ? (n % 2 ? BLANCO : ROJO) : NEGRO };
-      }
-      if (ms < 2550) return { c: NEGRO };
-      return { c: mezcla(BLANCO, base, ss((ms - 2550) / 500)) };
-    },
+    id: 'bomberos', nombre: 'Estrobo bombero', desc: 'Rojo y blanco que acelera', destellos: true,
+    ...secuencia([
+      [ROJO, 450], [BLANCO, 450], [ROJO, 350], [BLANCO, 350], [ROJO, 260], [BLANCO, 260],
+      [ROJO, 200], [BLANCO, 200], [ROJO, 200], [BLANCO, 200], [NEGRO, 300], [{ de: BLANCO, a: B }, 600],
+    ]),
   },
   {
-    id: 'tormenta', nombre: 'Tormenta', desc: 'Relámpagos y luego su color', destellos: true, dur: 3700,
-    paso(ms, base) {
-      for (const [a, d, k] of [[200, 90, 1], [360, 70, 0.55], [950, 110, 1], [1110, 70, 0.7], [1240, 70, 0.4], [1850, 160, 1]]) {
-        if (pulso(ms, a, d)) return { c: mezcla(NEGRO, [210, 225, 255], k) };
-      }
-      if (ms < 2300) return { c: NEGRO };
-      return { c: mezcla(NEGRO, base, ss((ms - 2300) / 1300)) };
-    },
+    id: 'tormenta', nombre: 'Tormenta', desc: 'Relámpagos y luego su color', destellos: true,
+    ...secuencia([
+      [NEGRO, 250], [[210, 225, 255], 220], [NEGRO, 300], [[110, 120, 140], 200], [NEGRO, 650],
+      [[210, 225, 255], 260], [[90, 100, 120], 200], [[210, 225, 255], 200], [NEGRO, 700],
+      [{ de: NEGRO, a: B }, 1300],
+    ]),
   },
 ];
 export const inicioPorId = id => INICIOS.find(i => i.id === id) || INICIOS[0];
+
+export { hsv };

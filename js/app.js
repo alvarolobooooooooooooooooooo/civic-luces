@@ -123,6 +123,7 @@ const nombreProto = p => p.nombre + (p.variante ? ' ' + p.variante : '');
 
 // ---------------- mandar a las luces ----------------
 function aplicar() {
+  ultimoColor = '';
   guardar();
   pintarTodo();
   if (!luces.conectado) return;
@@ -135,11 +136,15 @@ function aplicar() {
 }
 
 // ---------------- bucle de animación (escenas, efectos, bienvenida) ----------------
-let t0 = performance.now(), ultimoEnvio = 0, sec = null;
+let t0 = performance.now(), ultimoEnvio = 0, ultimoColor = '', sec = null;
+// ¿el controlador tiene un efecto que hace correr la luz por la tira?
+const hayCometa = () => luces.conectado ? luces.tieneEfecto('cometa') : !!(protoActual().claves && protoActual().claves.cometa != null);
 
 // arranca una animación de inicio en los faros (y en el dibujo)
 function iniciarSecuencia(id = estado.inicio) {
-  sec = { def: inicioPorId(id), desde: performance.now(), efecto: null };
+  // 350 ms de margen: primero llegan el encendido y el brillo, luego el primer color entero
+  sec = { def: inicioPorId(id), desde: performance.now() + (luces.conectado ? 350 : 0), efecto: null };
+  ultimoColor = '';
   estado.on = true;
   pintarTodo();
   $('#infoModo').textContent = 'Inicio: ' + sec.def.nombre;
@@ -152,12 +157,12 @@ function bucle(ahora) {
 
   if (sec) {
     const ms = ahora - sec.desde;
-    if (ms >= sec.def.dur) {
+    if (ms < 0) { /* esperando el margen */ } else if (ms >= sec.def.dur) {
       sec = null;
       if (luces.conectado) luces.velocidad(estado.vel);
       aplicar(); // vuelve a lo que tenía puesto
     } else {
-      const r = sec.def.paso(ms, base);
+      const r = sec.def.paso(ms, base, hayCometa());
       if (r.efecto && (!luces.conectado || luces.tieneEfecto(r.efecto))) {
         // el controlador hace correr la luz por la tira
         if (luces.conectado && sec.efecto !== r.efecto) {
@@ -191,8 +196,10 @@ function bucle(ahora) {
   if (rgb) {
     pintarFaro(rgb, chase);
     // ~22 envíos por segundo: más rápido satura el Bluetooth de estos controladores
-    if (enviar && luces.conectado && ahora - ultimoEnvio > 45) {
-      ultimoEnvio = ahora;
+    // solo cuando el color cambia (o cada 1,5 s por si acaso): así cada paso llega entero
+    const clave = rgb.join(',') + '/' + estado.brillo;
+    if (enviar && luces.conectado && (clave !== ultimoColor || ahora - ultimoEnvio > 1500)) {
+      ultimoEnvio = ahora; ultimoColor = clave;
       luces.color(...rgb, estado.brillo);
     }
   }
@@ -330,7 +337,7 @@ $('#alConectar').addEventListener('change', e => { estado.alConectar = e.target.
       for (const cv of vivas) {
         const def = inicioPorId(cv.parentElement.dataset.inicio);
         const ms = ahora % (def.dur + 1200);
-        const r = ms < def.dur ? def.paso(ms, base) : { c: base };
+        const r = ms < def.dur ? def.paso(ms, base, hayCometa()) : { c: base };
         const c = r.efecto ? [255, 255, 255] : r.c;
         const m = Math.max(...c);
         const { ctx, W, H } = ajustar(cv);
@@ -422,7 +429,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-anotar('Versión 8 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
+anotar('Versión 9 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
   navigator.bluetooth.getAvailability().then(ok => anotar('Bluetooth del teléfono: ' + (ok ? 'disponible' : 'NO disponible (apagado o sin permiso)'))).catch(() => {});
 }
