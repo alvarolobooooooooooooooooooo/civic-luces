@@ -124,6 +124,11 @@ const protoActual = () => luces.proto || PROTOCOLOS[estado.protocolo] || PROTOCO
 const nombreProto = p => p.nombre + (p.variante ? ' ' + p.variante : '');
 
 // ---------------- mandar a las luces ----------------
+// los efectos «colorables» (Estrobo/Respirar de su color) usan el color elegido
+const efectoActual = () => estado.modo.tipo === 'efecto' ? protoActual().modos.find(m => m[1] == estado.modo.id) : null;
+function pintarEfecto() {
+  if (luces.conectado && efectoActual()?.[3]) luces.colorDeEfecto(...hexARgb(estado.hex), estado.brillo);
+}
 function aplicar() {
   ultimoColor = ''; canales = [nuevoCanal(), nuevoCanal(), nuevoCanal()];
   guardar();
@@ -133,7 +138,7 @@ function aplicar() {
   if (!estado.on) return;
   luces.brillo(estado.brillo);
   if (estado.modo.tipo === 'color') luces.color(...hexARgb(estado.hex), estado.brillo);
-  if (estado.modo.tipo === 'efecto') { luces.modo(estado.modo.id, estado.vel); luces.velocidad(estado.vel); }
+  if (estado.modo.tipo === 'efecto') { luces.modo(estado.modo.id, estado.vel); luces.velocidad(estado.vel); pintarEfecto(); }
   // las escenas las manda el bucle de animación
 }
 
@@ -281,10 +286,10 @@ function bucle(ahora) {
     // solo para la vista previa: imitamos el efecto del controlador
     const m = protoActual().modos.find(x => x[1] == estado.modo.id);
     if (m) {
-      const cols = m[2].map(c => hexARgb(c.length === 4 ? '#' + [...c.slice(1)].map(x => x + x).join('') : c));
+      const cols = m[2].map(c => c === '*' ? hexARgb(estado.hex) : hexARgb(c.length === 4 ? '#' + [...c.slice(1)].map(x => x + x).join('') : c));
       const fase = t * (0.4 + estado.vel / 40);
       const i = Math.floor(fase) % cols.length, k = fase % 1;
-      const salta = /Salto|Destello/.test(m[0]);
+      const salta = /Salto|Destello|Estrobo/.test(m[0]);
       const a = cols[i], b = cols[(i + 1) % cols.length];
       rgb = salta ? a : a.map((x, j) => Math.round(x + (b[j] - x) * k));
     }
@@ -314,6 +319,8 @@ $('#swatches').addEventListener('click', e => {
 function elegirColor(hex) {
   estado.hex = hex;
   estado.on = true;
+  // con un efecto «de su color» puesto, el color nuevo pinta el efecto
+  if (efectoActual()?.[3]) { guardar(); pintarTodo(); pintarEfecto(); return; }
   estado.modo = { tipo: 'color', id: null };
   aplicar();
 }
@@ -331,7 +338,7 @@ function construirEfectos() {
   $('#notaEfectos').textContent = `Efectos que trae el controlador (${nombreProto(p)}). Siguen corriendo aunque cierre la app.`;
   $('#gridEfectos').innerHTML = p.modos.map(([nombre, id, cols]) => `
     <button class="carta" type="button" data-tipo="efecto" data-id="${id}">
-      <span class="muestra" style="background:${muestraCss(cols)}"></span>
+      <span class="muestra" style="background:${muestraCss(cols.map(c => c === '*' ? 'var(--c)' : c))}"></span>
       <b>${nombre}</b>
     </button>`).join('');
 }
@@ -362,6 +369,7 @@ function desdeRueda(e) {
   const hue = (360 - ang) % 360;
   estado.hex = rgbAHex(hsv(hue, 1, 1));
   estado.on = true;
+  if (efectoActual()?.[3]) { pintarTodo(); pintarEfecto(); return; }
   estado.modo = { tipo: 'color', id: null };
   pintarTodo();
   if (luces.conectado) { luces.encender(true); luces.color(...hexARgb(estado.hex), estado.brillo); }
@@ -566,7 +574,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-anotar('Versión 18 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
+anotar('Versión 19 · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
   navigator.bluetooth.getAvailability().then(ok => anotar('Bluetooth del teléfono: ' + (ok ? 'disponible' : 'NO disponible (apagado o sin permiso)'))).catch(() => {});
 }

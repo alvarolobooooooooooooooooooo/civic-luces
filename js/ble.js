@@ -65,8 +65,19 @@ const banlanx3 = {
   // pide el estado (responde por notificación: efecto, color, blanco frío/cálido…)
   consulta: () => [0x1d, 0x00],
   // la lista de efectos de esta variante no está documentada: van por número
-  modos: Array.from({ length: 16 }, (_, i) => [`Efecto ${i + 1}`, i + 1, ARCO.slice(i % 3, i % 3 + 3)])
-    .concat([['Música 1', 0x65, ['#0f0', '#ff0', '#f00']], ['Música 2', 0x66, ARCO], ['Música 3', 0x67, ['#000', '#f00', '#000']]]),
+  // Efectos de fábrica (nombres según UniLED). Corren en el controlador: siguen aunque
+  // se apague el celular. '*' = su color (los «colorables» se pintan con 13 04).
+  // 0x64 = el DIY que se arma en la app BanlanX (queda guardado en el controlador).
+  modos: [
+    ['DIY (el de BanlanX)', 0x64, ['#f0f', '#0ff', '#ff0', '#f00']],
+    ['Estrobo de su color', 33, ['*', '#000', '*', '#000'], true],
+    ['Respirar su color', 32, ['#000', '*', '#000'], true],
+    ['Degradado 7 colores', 1, ARCO], ['Salto 7 colores', 2, ARCO],
+    ['Respirar 7 colores', 3, ['#f00', '#000', '#0f0', '#000', '#00f']], ['Destello 7 colores', 4, ['#f00', '#000', '#0f0', '#000', '#00f', '#000']],
+    ...[['rojo', '#f00'], ['verde', '#0f0'], ['azul', '#00f'], ['amarillo', '#ff0'], ['cian', '#0ff'], ['morado', '#f0f'], ['blanco', '#fff']]
+      .flatMap(([n, c], i) => [[`Respirar ${n}`, 5 + i, ['#000', c, '#000']], [`Destello ${n}`, 12 + i, [c, '#000', c, '#000']]]),
+    ['Música 1', 0x65, ['#0f0', '#ff0', '#f00']], ['Música 2', 0x66, ARCO], ['Música: su color', 0x67, ['#000', '*', '#000'], true],
+  ],
 };
 
 // ---------------- BanlanX 6xx (SP630E …) ----------------
@@ -448,5 +459,5 @@ export class Luces extends EventTarget {
     });
   }
   // color para el efecto en curso, sin volver a color fijo
-  colorDeEfecto(r, g, b, brillo = 100) { this.#cada((c, p) => c.mandar('color', p.color(r, g, b, brillo))); }
+  colorDeEfecto(r, g, b, brillo = 100) { const k = this.corregir(r, g, b); this.#cada((c, p) => c.mandar('color', p.color(...k, brillo))); }
 }
