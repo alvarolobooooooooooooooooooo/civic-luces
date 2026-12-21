@@ -1,6 +1,7 @@
 import { Luces, PROTOCOLOS, hayBluetooth } from './ble.js';
 import { ESCENAS, bienvenida, hsv } from './escenas.js';
-import { correrIntro } from './intro.js';
+import { correrIntro, INTROS, miniaturas } from './intro.js';
+import { CASCO, INTERIOR, DRL, CRISTALES } from './faro.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -15,6 +16,7 @@ const estado = Object.assign({
   modo: { tipo: 'color', id: null }, // color | escena | efecto
   sinDestellos: false,
   protocolo: 'auto',
+  intro: 'sirenas',
 }, JSON.parse(localStorage.getItem(GUARDADO) || '{}'));
 const guardar = () => localStorage.setItem(GUARDADO, JSON.stringify(estado));
 
@@ -31,6 +33,29 @@ function rgbAHue([r, g, b]) {
   let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return (h * 60 + 360) % 360;
 }
+
+// ---------------- el faro (dibujo con la forma del suyo) ----------------
+const linea = (d, extra = '') => `<path d="${d}" fill="none" stroke-linecap="round" stroke-linejoin="round" ${extra}/>`;
+document.getElementById('faroSvg').innerHTML = `
+  <defs>
+    <linearGradient id="lente" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2027"/><stop offset=".6" stop-color="#0a0b0e"/><stop offset="1" stop-color="#14161b"/>
+    </linearGradient>
+    <linearGradient id="crist" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#596172"/><stop offset=".45" stop-color="#1a1d24"/><stop offset="1" stop-color="#3a404c"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="7"/></filter>
+    <filter id="glow2" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+  </defs>
+  <path d="${CASCO}" fill="url(#lente)" stroke="#2f333b" stroke-width="2"/>
+  <path d="${INTERIOR}" fill="#050608" stroke="rgba(255,255,255,.06)"/>
+  ${CRISTALES.map(c => `<path d="${c}" fill="url(#crist)" stroke="#4a505b" stroke-width="1"/>`).join('')}
+  <g class="drl">
+    ${linea(DRL, 'stroke-width="16" filter="url(#glow)" opacity=".9"')}
+    ${linea(DRL, 'stroke-width="6" filter="url(#glow2)"')}
+    ${linea(DRL, 'class="nucleo" stroke-width="1.8"')}
+  </g>
+  <path d="M60 12 Q200 14 330 34" stroke="#fff" stroke-opacity=".1" stroke-width="2.5" fill="none"/>`;
 
 // ---------------- pintar la UI ----------------
 const raiz = document.documentElement;
@@ -236,7 +261,21 @@ $('#btnBienvenida').addEventListener('click', () => {
 });
 
 // ajustes
-$('#btnIntro').addEventListener('click', () => { scrollTo(0, 0); correrIntro({ sinDestellos: estado.sinDestellos, color: estado.hex }); });
+const verIntro = id => correrIntro({ id: id || estado.intro, sinDestellos: estado.sinDestellos, color: estado.hex });
+$('#btnIntro').addEventListener('click', () => verIntro());
+
+// galería de intros
+$('#galeriaIntros').innerHTML = INTROS.concat([{ id: 'aleatoria', nombre: 'Aleatoria', desc: 'Una distinta cada vez' }])
+  .map(i => `<button class="intro-card" type="button" data-intro-id="${i.id}">
+      <canvas data-intro="${i.id}"></canvas><b>${i.nombre}</b><small>${i.desc}</small></button>`).join('');
+const marcarIntro = () => $$('.intro-card').forEach(c => c.classList.toggle('sel', c.dataset.introId === estado.intro));
+$('#galeriaIntros').addEventListener('click', e => {
+  const c = e.target.closest('.intro-card'); if (!c) return;
+  estado.intro = c.dataset.introId; guardar(); marcarIntro();
+  verIntro();
+});
+marcarIntro();
+miniaturas($('#galeriaIntros'), () => estado.hex);
 $('#sinDestellos').checked = estado.sinDestellos;
 $('#sinDestellos').addEventListener('change', e => { estado.sinDestellos = e.target.checked; guardar(); });
 $('#protocolo').value = estado.protocolo;
@@ -304,7 +343,7 @@ pintarConexion();
 mostrarAvisoBt(false);
 pintarTodo();
 requestAnimationFrame(bucle);
-correrIntro({ sinDestellos: estado.sinDestellos, color: estado.hex });
+verIntro();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

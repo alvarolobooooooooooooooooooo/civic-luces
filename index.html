@@ -18,16 +18,7 @@
 
 <!-- ============ INTRO ============ -->
 <div id="intro" aria-hidden="true">
-  <div class="sirena sirena-l"></div>
-  <div class="sirena sirena-r"></div>
-  <div class="flash"></div>
-  <div class="piso"></div>
-  <div class="leds" id="leds"></div>
-  <div class="linea"></div>
-  <div class="marca">
-    <div class="marca-t" data-t="CIVIC Si">CIVIC Si</div>
-    <div class="marca-s">DRAGON LIGHTS</div>
-  </div>
+  <canvas id="introCanvas"></canvas>
   <div class="saltar">toca para saltar</div>
 </div>
 
@@ -46,49 +37,7 @@
   <div id="avisoBt" class="aviso" hidden></div>
 
   <section class="faro" aria-label="Vista previa">
-    <svg viewBox="0 0 400 170" class="faro-svg">
-      <defs>
-        <linearGradient id="lente" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#1b1e24"/>
-          <stop offset=".55" stop-color="#0a0b0e"/>
-          <stop offset="1" stop-color="#121419"/>
-        </linearGradient>
-        <linearGradient id="cromo" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#3a3f48"/>
-          <stop offset=".5" stop-color="#14161a"/>
-          <stop offset="1" stop-color="#2a2e35"/>
-        </linearGradient>
-        <radialGradient id="proy" cx=".45" cy=".4" r=".6">
-          <stop offset="0" stop-color="#e9f0ff"/>
-          <stop offset=".25" stop-color="#7c8596"/>
-          <stop offset="1" stop-color="#0d0f13"/>
-        </radialGradient>
-        <filter id="glow" x="-30%" y="-80%" width="160%" height="260%">
-          <feGaussianBlur stdDeviation="7"/>
-        </filter>
-        <filter id="glow2" x="-20%" y="-50%" width="140%" height="200%">
-          <feGaussianBlur stdDeviation="2.2"/>
-        </filter>
-      </defs>
-      <!-- carcasa -->
-      <path d="M14 128 L58 46 Q72 24 110 22 L372 26 Q392 28 388 48 L362 112 Q354 132 326 134 L42 146 Q10 148 14 128 Z" fill="url(#lente)" stroke="#2c3038" stroke-width="2"/>
-      <path d="M40 124 L74 60 Q84 44 112 42 L350 46 Q362 47 359 58 L340 104 Q334 116 316 117 L58 128 Q36 130 40 124 Z" fill="url(#cromo)" opacity=".85"/>
-      <!-- proyectores -->
-      <circle cx="250" cy="86" r="23" fill="#07080a" stroke="#30343c" stroke-width="2"/>
-      <circle cx="250" cy="86" r="15" fill="url(#proy)"/>
-      <circle cx="306" cy="84" r="18" fill="#07080a" stroke="#30343c" stroke-width="2"/>
-      <circle cx="306" cy="84" r="11" fill="url(#proy)"/>
-      <!-- tira "dragon" -->
-      <g class="drl">
-        <path id="drlPath" d="M48 120 L82 58 Q90 48 112 47 L352 50" fill="none" stroke-width="14" stroke-linecap="round" filter="url(#glow)" opacity=".9"/>
-        <path d="M48 120 L82 58 Q90 48 112 47 L352 50" fill="none" stroke-width="5" stroke-linecap="round" filter="url(#glow2)"/>
-        <path class="nucleo" d="M48 120 L82 58 Q90 48 112 47 L352 50" fill="none" stroke-width="1.6" stroke-linecap="round"/>
-        <path d="M70 124 Q140 118 210 112" fill="none" stroke-width="9" stroke-linecap="round" filter="url(#glow)" opacity=".7"/>
-        <path d="M70 124 Q140 118 210 112" fill="none" stroke-width="3" stroke-linecap="round"/>
-      </g>
-      <!-- reflejo -->
-      <path d="M70 34 Q200 26 360 32" stroke="#fff" stroke-opacity=".12" stroke-width="3" fill="none"/>
-    </svg>
+    <svg viewBox="0 0 400 170" class="faro-svg" id="faroSvg"></svg>
     <div class="faro-halo"></div>
     <div class="faro-info"><span id="infoModo">Color fijo</span><span id="infoHex">#FF2A2A</span></div>
   </section>
@@ -145,6 +94,10 @@
       <output id="velOut">60</output>
     </label>
   </section>
+
+  <h2 class="seccion">Animación de inicio</h2>
+  <p class="nota">Toque una para verla. La que elija es la que sale al abrir la app.</p>
+  <div class="intros" id="galeriaIntros"></div>
 
   <section class="ajustes">
     <button id="btnOtro" class="linea-btn" type="button">Añadir otro controlador</button>

@@ -1,7 +1,8 @@
 # Civic Si · Luces
 
 App web (PWA) para controlar por Bluetooth los faros «dragon» RGB del Civic Si 2019.
-Abre con una intro de sirenas, una ráfaga de bombero y un encendido de LED estilo Audi.
+Abre con una intro animada a elegir entre seis (Sirenas, Secuencial, Cuatro luces, Faro dragón,
+Baliza, Arranque) o una aleatoria. Se ven y se eligen en «Animación de inicio».
 
 ## Lo importante del iPhone
 
@@ -65,6 +66,8 @@ Pages en Settings → Pages → rama `main`. Al cambiar archivos, suba `VERSION`
 
 - `js/ble.js` — Bluetooth y los dos protocolos
 - `js/escenas.js` — escenas y la secuencia de bienvenida
-- `js/intro.js` — la intro (línea de tiempo en milisegundos, comentada arriba)
+- `js/intro.js` — las intros en canvas; cada una es una función pura del tiempo (sirve para la
+  pantalla completa y para las miniaturas de la galería)
+- `js/faro.js` — la forma del faro (Civic 10.ª gen con tira dragon), compartida por todo
 - `js/app.js` — interfaz y estado (se guarda en el teléfono)
 - `tools/gen-icons.py` — regenera los iconos
