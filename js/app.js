@@ -86,7 +86,8 @@ function pintarTodo() {
   if (estado.modo.tipo === 'color') pintarFaro(hexARgb(estado.hex));
 }
 
-const protoActual = () => luces.proto || PROTOCOLOS[estado.protocolo === 'triones' ? 'triones' : 'elk'];
+const protoActual = () => luces.proto || PROTOCOLOS[estado.protocolo] || PROTOCOLOS.banlanx2;
+const nombreProto = p => p.nombre + (p.variante ? ' ' + p.variante : '');
 
 // ---------------- mandar a las luces ----------------
 function aplicar() {
@@ -165,7 +166,7 @@ function construirEscenas() {
 }
 function construirEfectos() {
   const p = protoActual();
-  $('#notaEfectos').textContent = `Efectos que trae el controlador (${p.nombre}). Siguen corriendo aunque cierre la app.`;
+  $('#notaEfectos').textContent = `Efectos que trae el controlador (${nombreProto(p)}). Siguen corriendo aunque cierre la app.`;
   $('#gridEfectos').innerHTML = p.modos.map(([nombre, id, cols]) => `
     <button class="carta" type="button" data-tipo="efecto" data-id="${id}">
       <span class="muestra" style="background:${muestraCss(cols)}"></span>
@@ -266,7 +267,7 @@ async function conectar() {
   pintarConexion(true);
   try {
     await luces.agregar();
-    aviso(`Conectado: ${luces.nombres.join(', ')} (${luces.proto.nombre})`);
+    aviso(`Conectado: ${luces.nombres.join(', ')} (${nombreProto(luces.proto)})`);
     aplicar();
   } catch (e) {
     if (e.name !== 'NotFoundError') aviso(e.message || 'No se pudo conectar');

@@ -15,19 +15,26 @@ Es un bloqueo de Apple y no tiene arreglo desde la página. La salida gratis:
 En Safari la app abre igual, pero en **modo demo** (todo se ve en el faro de la pantalla).
 En Android/Mac/PC con Chrome conecta directo.
 
-## Qué controlador tienen las luces
+## Controlador
 
-La app reconoce sola los dos más comunes:
+Sus faros usan **BanlanX**. La app lo reconoce por el nombre que anuncia por Bluetooth
+(`SP611E`, `SP621E`, `SP630E`…) y elige sola la variante:
 
-| Si las controla con la app…            | El controlador es | Nombre en Bluetooth        |
-|-----------------------------------------|-------------------|----------------------------|
-| Lotus Lantern, duoCo Strip, LEDHUE      | ELK-BLEDOM        | `ELK-BLEDOM…`, `MELK…`     |
-| Happy Lighting, LED Hue                 | Triones           | `Triones…`, `LEDBLE…`, `QHM…` |
+| Modelo                              | Variante | Paquetes                       |
+|-------------------------------------|----------|--------------------------------|
+| SP611E · SP617E · SP620E · SP621E   | v2       | `A0 <op> <largo> <datos>`      |
+| SP613E · SP614E · SP623E · SP624E   | v3       | `<op> <largo> <datos>`         |
+| SP630E · SP63xE · SP64xE            | 6xx      | `53 <op> 00 01 00 <largo> <datos>` |
 
-Si sale «no habla ELK-BLEDOM ni Triones»: instale **nRF Connect** (gratis), conéctese al
-controlador y anote los UUID de servicio. Con eso se agrega el protocolo en `js/ble.js`.
+Si no responde, en Ajustes → Protocolo se elige a mano. También entiende ELK-BLEDOM
+(Lotus Lantern) y Triones (Happy Lighting). Los bytes de BanlanX vienen de la ingeniería
+inversa de la comunidad: github.com/monty68/uniled y github.com/ZephyrSai/rgb-strip-remote.
 
-Ojo: **cierre la app original** (Lotus/Happy Lighting) antes de conectar. Estos controladores
+BanlanX ignora comandos muy pegados (menos de ~50 ms), así que las escenas rápidas
+(Policía, Bomberos) se ven un poco menos nítidas que en la pantalla. Los efectos «Del
+controlador» corren dentro del aparato y van perfectos.
+
+Ojo: **cierre la app BanlanX** (o desconéctela) antes de conectar. Estos controladores
 aceptan una sola conexión a la vez.
 
 ## Partes

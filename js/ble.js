@@ -1,17 +1,94 @@
-// Bluetooth (Web Bluetooth) para controladores RGB baratos.
-// Los faros "dragon" casi siempre traen uno de estos dos controladores:
-//   ELK-BLEDOM / MELK  → app "Lotus Lantern", "duoCo Strip", "LEDHUE"   (servicio FFF0, escribe en FFF3)
-//   Triones / LEDBLE   → app "Happy Lighting", "LED Hue"                (servicio FFD5, escribe en FFD9)
-// Si su controlador no responde, mira el README: hay que averiguar cuál es.
+// Bluetooth (Web Bluetooth) para controladores RGB.
+//
+//   BanlanX (app "BanlanX")  → servicio FFE0, escribe en FFE1. Tres variantes según el modelo:
+//       v2  SP611E · SP617E · SP620E · SP621E      paquetes  A0 <op> <largo> <datos>
+//       v3  SP613E · SP614E · SP623E · SP624E      paquetes  <op> <largo> <datos>
+//       6xx SP630E · SP631E … SP64xE               paquetes  53 <op> 00 01 00 <largo> <datos>
+//   ELK-BLEDOM (Lotus Lantern, duoCo)  → servicio FFF0, escribe en FFF3
+//   Triones (Happy Lighting)           → servicio FFD5, escribe en FFD9
+//
+// Bytes de BanlanX tomados de la ingeniería inversa de la comunidad
+// (github.com/monty68/uniled y github.com/ZephyrSai/rgb-strip-remote).
+//
+// Cada protocolo define:
+//   encender(on) · color(r,g,b,brillo%) · solido() (pasa a color fijo, si hace falta)
+//   brillo(%) · modo(id, vel%) · velocidad(%) · modos[[nombre, id, colores muestra]]
+//   gap: ms mínimos entre escrituras (BanlanX ignora comandos muy pegados)
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v | 0));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, Math.round(v)));
+const a255 = p => clamp(p / 100 * 255, 0, 255);
+const a10 = p => clamp(1 + p / 100 * 9, 1, 10);
+const escala = (r, g, b, p) => [r, g, b].map(x => Math.round(x * p / 100));
+
+const ARCO = ['#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f'];
+const FUEGO = ['#f20', '#f80', '#f40', '#fa0'];
+
+// ---------------- BanlanX v2 (SP611E / SP621E …) ----------------
+const a0 = (op, ...d) => [0xa0, op, d.length, ...d];
+const banlanx2 = {
+  nombre: 'BanlanX', variante: 'v2', servicio: 0xffe0, caract: 0xffe1, gap: 55,
+  brilloPropio: true,
+  encender: on => a0(0x62, on ? 1 : 0),
+  solido: () => a0(0x63, 0xbe),
+  color: (r, g, b, p) => a0(0x69, r, g, b, a255(p)),
+  brillo: p => a0(0x66, a255(p)),
+  modo: m => a0(0x63, m),
+  velocidad: v => a0(0x67, a10(v)),
+  modos: [
+    ['Arcoíris', 0x01, ARCO], ['Arcoíris 2', 0x03, ARCO],
+    ['Fuego', 0x05, FUEGO], ['Fuego 2', 0x08, FUEGO],
+    ['Cometa', 0x0b, ['#000', '#fff', '#f00']], ['Meteoro', 0x12, ['#000', '#0ff', '#fff']],
+    ['Serpiente', 0x19, ['#f00', '#0f0', '#00f']], ['Onda', 0x2e, ['#00f', '#0ff', '#00f']],
+    ['Estrellas', 0x4a, ['#000', '#fff', '#000', '#fff']], ['Estrellas con fondo', 0x51, ['#003', '#fff', '#003']],
+    ['Respirar', 0x5e, ['#000', '#f00', '#000']], ['Apilar', 0x65, ['#f00', '#ff0', '#0f0']],
+    ['Giro', 0x79, ARCO], ['Degradado', 0x8e, ['#f0f', '#00f', '#0ff']],
+    ['Música: espectro', 0xc9, ['#0f0', '#ff0', '#f00']], ['Música: latido', 0xd9, ['#000', '#f00', '#000']],
+    ['Música: fiesta', 0xda, ARCO], ['Música: vúmetro', 0xd5, ['#0f0', '#ff0', '#f00']],
+  ],
+};
+
+// ---------------- BanlanX v3 (SP613E / SP623E …) ----------------
+const v3 = (op, ...d) => [op, d.length, ...d];
+const banlanx3 = {
+  nombre: 'BanlanX', variante: 'v3', servicio: 0xffe0, caract: 0xffe1, gap: 55,
+  brilloPropio: true,
+  encender: on => v3(0x0f, on ? 1 : 0),
+  solido: () => v3(0x15, 0x63),
+  color: (r, g, b, p) => v3(0x13, r, g, b, a255(p)),
+  brillo: p => v3(0x12, a255(p)),
+  modo: m => v3(0x15, m),
+  velocidad: v => v3(0x14, a10(v)),
+  // la lista de efectos de esta variante no está documentada: van por número
+  modos: Array.from({ length: 16 }, (_, i) => [`Efecto ${i + 1}`, i + 1, ARCO.slice(i % 3, i % 3 + 3)])
+    .concat([['Música 1', 0x65, ['#0f0', '#ff0', '#f00']], ['Música 2', 0x66, ARCO], ['Música 3', 0x67, ['#000', '#f00', '#000']]]),
+};
+
+// ---------------- BanlanX 6xx (SP630E …) ----------------
+const s53 = (op, ...d) => [0x53, op, 0x00, 0x01, 0x00, d.length, ...d];
+const banlanx6 = {
+  nombre: 'BanlanX', variante: '6xx', servicio: 0xffe0, caract: 0xffe1, gap: 55,
+  brilloPropio: true,
+  encender: on => s53(0x50, on ? 1 : 0),
+  solido: () => s53(0x53, 0x01, 0x01),
+  color: (r, g, b, p) => s53(0x52, r, g, b, a255(p)),
+  brillo: p => s53(0x51, 0x00, a255(p)),
+  modo: m => s53(0x53, 0x03, m),
+  velocidad: v => s53(0x54, a10(v)),
+  modos: [
+    ['Arcoíris', 0x01, ARCO], ['Giro arcoíris', 0x08, ARCO], ['Fuego', 0x09, FUEGO],
+    ['Cometa', 0x0f, ['#000', '#fff', '#f00']], ['Meteoro', 0x16, ['#000', '#0ff', '#fff']],
+    ['Serpiente', 0x1d, ['#f00', '#0f0', '#00f']], ['Onda', 0x32, ['#00f', '#0ff', '#00f']],
+    ['Estrellas', 0x4e, ['#000', '#fff', '#000', '#fff']], ['Estrellas con fondo', 0x55, ['#003', '#fff', '#003']],
+    ['Respirar', 0x62, ['#000', '#f00', '#000']], ['Apilar', 0x69, ['#f00', '#ff0', '#0f0']],
+    ['Giro', 0x78, ARCO], ['Degradado', 0x92, ['#f0f', '#00f', '#0ff']],
+  ],
+};
 
 export const PROTOCOLOS = {
+  banlanx2, banlanx3, banlanx6,
   elk: {
-    nombre: 'ELK-BLEDOM',
-    servicio: 0xfff0,
-    caract: 0xfff3,
-    brilloPropio: true, // el controlador tiene comando de brillo
+    nombre: 'ELK-BLEDOM', servicio: 0xfff0, caract: 0xfff3, gap: 0,
+    brilloPropio: true,
     encender: on => on
       ? [0x7e, 0x00, 0x04, 0xf0, 0x00, 0x01, 0xff, 0x00, 0xef]
       : [0x7e, 0x00, 0x04, 0x00, 0x00, 0x00, 0xff, 0x00, 0xef],
@@ -22,75 +99,61 @@ export const PROTOCOLOS = {
     modos: [
       ['Salto RGB', 0x87, ['#f00', '#0f0', '#00f']],
       ['Salto 7 colores', 0x88, ['#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f', '#fff']],
-      ['Fundido 7 colores', 0x89, ['#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f']],
-      ['Fundido rojo', 0x8b, ['#000', '#f00']],
-      ['Fundido verde', 0x8c, ['#000', '#0f0']],
-      ['Fundido azul', 0x8d, ['#000', '#00f']],
-      ['Fundido amarillo', 0x8e, ['#000', '#ff0']],
-      ['Fundido cian', 0x8f, ['#000', '#0ff']],
-      ['Fundido morado', 0x90, ['#000', '#f0f']],
+      ['Fundido 7 colores', 0x89, ARCO],
+      ['Fundido rojo', 0x8b, ['#000', '#f00']], ['Fundido azul', 0x8d, ['#000', '#00f']],
       ['Fundido blanco', 0x91, ['#000', '#fff']],
-      ['Rojo ↔ verde', 0x92, ['#f00', '#0f0']],
       ['Rojo ↔ azul', 0x93, ['#f00', '#00f']],
-      ['Verde ↔ azul', 0x94, ['#0f0', '#00f']],
       ['Destello 7 colores', 0x95, ['#f00', '#000', '#0f0', '#000', '#00f']],
       ['Destello rojo', 0x96, ['#f00', '#000', '#f00', '#000']],
-      ['Destello verde', 0x97, ['#0f0', '#000', '#0f0', '#000']],
       ['Destello azul', 0x98, ['#00f', '#000', '#00f', '#000']],
-      ['Destello amarillo', 0x99, ['#ff0', '#000', '#ff0', '#000']],
-      ['Destello cian', 0x9a, ['#0ff', '#000', '#0ff', '#000']],
-      ['Destello morado', 0x9b, ['#f0f', '#000', '#f0f', '#000']],
       ['Destello blanco', 0x9c, ['#fff', '#000', '#fff', '#000']],
     ],
   },
   triones: {
-    nombre: 'Triones',
-    servicio: 0xffd5,
-    caract: 0xffd9,
-    brilloPropio: false, // el brillo se hace escalando el color
+    nombre: 'Triones', servicio: 0xffd5, caract: 0xffd9, gap: 0,
+    brilloPropio: false,
     encender: on => on ? [0xcc, 0x23, 0x33] : [0xcc, 0x24, 0x33],
-    color: (r, g, b) => [0x56, r, g, b, 0x00, 0xf0, 0xaa],
-    brillo: null,
-    // velocidad 1 (rápido) … 31 (lento); se manda junto con el modo
-    modo: (m, vel = 60) => [0xbb, m, clamp(32 - Math.round(vel / 100 * 31), 1, 31), 0x44],
-    velocidad: null,
+    color: (r, g, b, p) => [0x56, ...escala(r, g, b, p), 0x00, 0xf0, 0xaa],
+    modo: (m, vel = 60) => [0xbb, m, clamp(32 - vel / 100 * 31, 1, 31), 0x44],
     modos: [
-      ['Fundido 7 colores', 0x25, ['#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f']],
-      ['Fundido rojo', 0x26, ['#000', '#f00']],
-      ['Fundido verde', 0x27, ['#000', '#0f0']],
-      ['Fundido azul', 0x28, ['#000', '#00f']],
-      ['Fundido amarillo', 0x29, ['#000', '#ff0']],
-      ['Fundido cian', 0x2a, ['#000', '#0ff']],
-      ['Fundido morado', 0x2b, ['#000', '#f0f']],
-      ['Fundido blanco', 0x2c, ['#000', '#fff']],
-      ['Rojo ↔ verde', 0x2d, ['#f00', '#0f0']],
-      ['Rojo ↔ azul', 0x2e, ['#f00', '#00f']],
-      ['Verde ↔ azul', 0x2f, ['#0f0', '#00f']],
+      ['Fundido 7 colores', 0x25, ARCO], ['Fundido rojo', 0x26, ['#000', '#f00']],
+      ['Fundido azul', 0x28, ['#000', '#00f']], ['Rojo ↔ azul', 0x2e, ['#f00', '#00f']],
       ['Destello 7 colores', 0x30, ['#f00', '#000', '#0f0', '#000', '#00f']],
       ['Destello rojo', 0x31, ['#f00', '#000', '#f00', '#000']],
-      ['Destello verde', 0x32, ['#0f0', '#000', '#0f0', '#000']],
       ['Destello azul', 0x33, ['#00f', '#000', '#00f', '#000']],
-      ['Destello amarillo', 0x34, ['#ff0', '#000', '#ff0', '#000']],
-      ['Destello cian', 0x35, ['#0ff', '#000', '#0ff', '#000']],
-      ['Destello morado', 0x36, ['#f0f', '#000', '#f0f', '#000']],
       ['Destello blanco', 0x37, ['#fff', '#000', '#fff', '#000']],
       ['Salto 7 colores', 0x38, ['#f00', '#ff0', '#0f0', '#0ff', '#00f', '#f0f', '#fff']],
     ],
   },
 };
 
+// Qué variante de BanlanX es, por el nombre que anuncia (SP611E, SP630E…)
+function varianteBanlanx(nombre = '') {
+  const m = /SP6(\d)(\d)/i.exec(nombre);
+  if (!m) return 'banlanx2';
+  const n = m[1] + m[2];
+  if (m[1] === '3' || m[1] === '4') return 'banlanx6';
+  if (['13', '14', '23', '24'].includes(n)) return 'banlanx3';
+  return 'banlanx2';
+}
+
 export const hayBluetooth = () => !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
+const dormir = ms => new Promise(r => setTimeout(r, ms));
 
 // Un controlador conectado. Los comandos se "funden": si llegan 10 colores
 // mientras el Bluetooth está ocupado, solo se manda el último (no se atrasa).
 class Controlador {
   constructor(device, caract, proto) {
     this.device = device;
-    this.caract = caract;
     this.proto = proto;
+    this.ponerCaract(caract);
     this.pendientes = new Map(); // tipo → bytes (el más nuevo gana)
     this.ocupado = false;
-    this.sinRespuesta = typeof caract.writeValueWithoutResponse === 'function';
+    this.enSolido = false;
+  }
+  ponerCaract(c) {
+    this.caract = c;
+    this.sinRespuesta = typeof c.writeValueWithoutResponse === 'function';
   }
   mandar(tipo, bytes) {
     if (!bytes) return;
@@ -110,9 +173,9 @@ class Controlador {
           if (this.sinRespuesta) await this.caract.writeValueWithoutResponse(data);
           else await this.caract.writeValue(data);
         } catch (e) {
-          // "GATT operation already in progress": se reintenta en la próxima vuelta
-          await new Promise(r => setTimeout(r, 30));
+          await dormir(30); // "GATT operation already in progress"
         }
+        if (this.proto.gap) await dormir(this.proto.gap);
       }
     } finally {
       this.ocupado = false;
@@ -124,15 +187,17 @@ export class Luces extends EventTarget {
   constructor() {
     super();
     this.lista = [];
-    this.forzar = 'auto'; // 'auto' | 'elk' | 'triones'
+    this.forzar = 'auto';
   }
   get conectado() { return this.lista.some(c => c.device.gatt.connected); }
   get nombres() { return this.lista.filter(c => c.device.gatt.connected).map(c => c.device.name || 'Luces'); }
   get proto() { return this.lista[0]?.proto || null; }
 
   async agregar() {
-    const servicios = [0xfff0, 0xffd5, 0xffe0, 0xffe5];
-    const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: servicios });
+    const device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [0xffe0, 0xfff0, 0xffd5],
+    });
     const ctrl = await this.#abrir(device);
     this.lista = this.lista.filter(c => c.device.id !== device.id).concat(ctrl);
     device.addEventListener('gattserverdisconnected', () => this.#perdido(ctrl));
@@ -140,10 +205,14 @@ export class Luces extends EventTarget {
     return ctrl;
   }
 
+  #candidatos(device) {
+    if (this.forzar !== 'auto') return [this.forzar];
+    return [varianteBanlanx(device.name), 'elk', 'triones'];
+  }
+
   async #abrir(device) {
     const server = await device.gatt.connect();
-    const orden = this.forzar === 'auto' ? ['elk', 'triones'] : [this.forzar];
-    for (const clave of orden) {
+    for (const clave of this.#candidatos(device)) {
       const p = PROTOCOLOS[clave];
       try {
         const srv = await server.getPrimaryService(p.servicio);
@@ -152,19 +221,20 @@ export class Luces extends EventTarget {
       } catch { /* no es este */ }
     }
     server.disconnect();
-    throw new Error('Ese aparato no habla ELK-BLEDOM ni Triones. Vea el README para identificarlo.');
+    throw new Error('No reconozco ese controlador. Pruebe elegir el protocolo a mano en Ajustes.');
   }
 
   async #perdido(ctrl) {
     this.#avisar();
-    // un intento de reconexión (pasa mucho al apagar/encender el carro)
+    // reintentos (pasa mucho al apagar/encender el carro)
     for (const espera of [600, 2000, 5000]) {
-      await new Promise(r => setTimeout(r, espera));
+      await dormir(espera);
       if (!this.lista.includes(ctrl)) return;
       try {
         await ctrl.device.gatt.connect();
         const srv = await ctrl.device.gatt.getPrimaryService(ctrl.proto.servicio);
-        ctrl.caract = await srv.getCharacteristic(ctrl.proto.caract);
+        ctrl.ponerCaract(await srv.getCharacteristic(ctrl.proto.caract));
+        ctrl.enSolido = false;
         this.#avisar();
         this.dispatchEvent(new Event('reconectado'));
         return;
@@ -180,19 +250,18 @@ export class Luces extends EventTarget {
 
   #avisar() { this.dispatchEvent(new Event('cambio')); }
 
-  // --- comandos (van a todos los controladores conectados) ---
-  #todos(tipo, fn) {
-    for (const c of this.lista) if (c.device.gatt.connected) c.mandar(tipo, fn(c.proto));
-  }
-  encender(on) { this.#todos('power', p => p.encender(on)); }
+  #cada(fn) { for (const c of this.lista) if (c.device.gatt.connected) fn(c, c.proto); }
+
+  encender(on) { this.#cada((c, p) => c.mandar('power', p.encender(on))); }
   color(r, g, b, brillo = 100) {
-    this.#todos('color', p => {
-      if (p.brilloPropio) return p.color(r, g, b);
-      const k = brillo / 100;
-      return p.color(Math.round(r * k), Math.round(g * k), Math.round(b * k));
+    this.#cada((c, p) => {
+      if (p.solido && !c.enSolido) { c.mandar('modo', p.solido()); c.enSolido = true; }
+      c.mandar('color', p.color(r, g, b, brillo));
     });
   }
-  brillo(v) { this.#todos('brillo', p => p.brillo && p.brillo(v)); }
-  modo(m, vel) { this.#todos('modo', p => p.modo(m, vel)); }
-  velocidad(v) { this.#todos('vel', p => p.velocidad && p.velocidad(v)); }
+  brillo(v) { this.#cada((c, p) => p.brillo && c.mandar('brillo', p.brillo(v))); }
+  modo(m, vel) {
+    this.#cada((c, p) => { c.enSolido = false; c.pendientes.delete('color'); c.mandar('modo', p.modo(m, vel)); });
+  }
+  velocidad(v) { this.#cada((c, p) => p.velocidad && c.mandar('vel', p.velocidad(v))); }
 }
