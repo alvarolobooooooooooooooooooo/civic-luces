@@ -1,6 +1,6 @@
 import { Luces, PROTOCOLOS, hayBluetooth } from './ble.js';
-import { ESCENAS, bienvenida, hsv } from './escenas.js';
-import { correrIntro, INTROS, miniaturas } from './intro.js';
+import { ESCENAS, INICIOS, inicioPorId, hsv } from './escenas.js';
+import { correrIntro, INTROS, faro as dibujarFaro, ajustar } from './intro.js';
 import { CASCO, INTERIOR, DRL, CRISTALES } from './faro.js';
 
 const $ = s => document.querySelector(s);
@@ -16,7 +16,9 @@ const estado = Object.assign({
   modo: { tipo: 'color', id: null }, // color | escena | efecto
   sinDestellos: false,
   protocolo: 'auto',
-  intro: 'sirenas',
+  intro: 'sirenas',      // intro de la pantalla (o 'ninguna')
+  inicio: 'sirenas',     // animación de inicio de los faros
+  alConectar: true,
 }, JSON.parse(localStorage.getItem(GUARDADO) || '{}'));
 const guardar = () => localStorage.setItem(GUARDADO, JSON.stringify(estado));
 
@@ -51,9 +53,9 @@ document.getElementById('faroSvg').innerHTML = `
   <path d="${INTERIOR}" fill="#050608" stroke="rgba(255,255,255,.06)"/>
   ${CRISTALES.map(c => `<path d="${c}" fill="url(#crist)" stroke="#4a505b" stroke-width="1"/>`).join('')}
   <g class="drl">
-    ${linea(DRL, 'stroke-width="16" filter="url(#glow)" opacity=".9"')}
-    ${linea(DRL, 'stroke-width="6" filter="url(#glow2)"')}
-    ${linea(DRL, 'class="nucleo" stroke-width="1.8"')}
+    ${linea(DRL, 'pathLength="760" stroke-width="16" filter="url(#glow)" opacity=".9"')}
+    ${linea(DRL, 'pathLength="760" stroke-width="6" filter="url(#glow2)"')}
+    ${linea(DRL, 'pathLength="760" class="nucleo" stroke-width="1.8"')}
   </g>
   <path d="M60 12 Q200 14 330 34" stroke="#fff" stroke-opacity=".1" stroke-width="2.5" fill="none"/>`;
 
@@ -69,7 +71,12 @@ function acento(hex) {
 }
 
 // lo que "se ve" en el faro de la pantalla (puede ir más rápido que la UI)
-function pintarFaro(rgb) {
+const drlPaths = () => faro.querySelectorAll('.drl path');
+function pintarFaro(rgb, chase = null) {
+  drlPaths().forEach(p => {
+    p.style.strokeDasharray = chase === null ? '' : '140 760';
+    p.style.strokeDashoffset = chase === null ? '' : String(-760 * chase);
+  });
   const k = estado.brillo / 100;
   const vis = estado.on ? rgb : [0, 0, 0];
   const hex = rgbAHex(vis);
@@ -128,16 +135,42 @@ function aplicar() {
 }
 
 // ---------------- bucle de animación (escenas, efectos, bienvenida) ----------------
-let t0 = performance.now(), ultimoEnvio = 0, bienvenidaDesde = null;
+let t0 = performance.now(), ultimoEnvio = 0, sec = null;
+
+// arranca una animación de inicio en los faros (y en el dibujo)
+function iniciarSecuencia(id = estado.inicio) {
+  sec = { def: inicioPorId(id), desde: performance.now(), efecto: null };
+  estado.on = true;
+  pintarTodo();
+  $('#infoModo').textContent = 'Inicio: ' + sec.def.nombre;
+  if (luces.conectado) { luces.encender(true); luces.brillo(estado.brillo); }
+}
 function bucle(ahora) {
   const t = (ahora - t0) / 1000;
   const base = hexARgb(estado.hex);
-  let rgb = null, enviar = false;
+  let rgb = null, enviar = false, chase = null;
 
-  if (bienvenidaDesde !== null) {
-    rgb = bienvenida((ahora - bienvenidaDesde) / 1000, base);
-    if (!rgb) { bienvenidaDesde = null; aplicar(); }
-    else enviar = true;
+  if (sec) {
+    const ms = ahora - sec.desde;
+    if (ms >= sec.def.dur) {
+      sec = null;
+      if (luces.conectado) luces.velocidad(estado.vel);
+      aplicar(); // vuelve a lo que tenía puesto
+    } else {
+      const r = sec.def.paso(ms, base);
+      if (r.efecto && (!luces.conectado || luces.tieneEfecto(r.efecto))) {
+        // el controlador hace correr la luz por la tira
+        if (luces.conectado && sec.efecto !== r.efecto) {
+          sec.efecto = r.efecto;
+          luces.efecto(r.efecto, 100);
+          luces.colorDeEfecto(255, 255, 255, estado.brillo);
+        }
+        rgb = [255, 255, 255]; chase = r.chase;
+      } else {
+        sec.efecto = null;
+        rgb = r.c; enviar = true;
+      }
+    }
   }
   if (!rgb && estado.on && estado.modo.tipo === 'escena') {
     const esc = ESCENAS.find(e => e.id === estado.modo.id);
@@ -156,7 +189,7 @@ function bucle(ahora) {
     }
   }
   if (rgb) {
-    pintarFaro(rgb);
+    pintarFaro(rgb, chase);
     // ~22 envíos por segundo: más rápido satura el Bluetooth de estos controladores
     if (enviar && luces.conectado && ahora - ultimoEnvio > 45) {
       ultimoEnvio = ahora;
@@ -253,29 +286,66 @@ for (const id of ['brillo', 'velocidad']) $('#' + id).addEventListener('change',
 
 // bienvenida en los faros
 $('#btnBienvenida').addEventListener('click', () => {
-  estado.on = true;
-  pintarTodo();
-  if (luces.conectado) luces.encender(true);
-  bienvenidaDesde = performance.now();
+  iniciarSecuencia();
   if (!luces.conectado) aviso('Así se vería en los faros. Conéctelos para verlo en el carro.');
 });
 
 // ajustes
-const verIntro = id => correrIntro({ id: id || estado.intro, sinDestellos: estado.sinDestellos, color: estado.hex });
-$('#btnIntro').addEventListener('click', () => verIntro());
+// intro de la pantalla (opcional)
+const verIntro = () => {
+  if (estado.intro === 'ninguna') { document.getElementById('intro').style.display = 'none'; return; }
+  correrIntro({ id: estado.intro, sinDestellos: estado.sinDestellos, color: estado.hex });
+};
+$('#introApp').innerHTML = INTROS.map(i => `<option value="${i.id}">${i.nombre}</option>`).join('')
+  + '<option value="aleatoria">Aleatoria</option><option value="ninguna">Ninguna</option>';
+$('#introApp').value = estado.intro;
+$('#introApp').addEventListener('change', e => { estado.intro = e.target.value; guardar(); verIntro(); });
 
-// galería de intros
-$('#galeriaIntros').innerHTML = INTROS.concat([{ id: 'aleatoria', nombre: 'Aleatoria', desc: 'Una distinta cada vez' }])
-  .map(i => `<button class="intro-card" type="button" data-intro-id="${i.id}">
-      <canvas data-intro="${i.id}"></canvas><b>${i.nombre}</b><small>${i.desc}</small></button>`).join('');
-const marcarIntro = () => $$('.intro-card').forEach(c => c.classList.toggle('sel', c.dataset.introId === estado.intro));
-$('#galeriaIntros').addEventListener('click', e => {
-  const c = e.target.closest('.intro-card'); if (!c) return;
-  estado.intro = c.dataset.introId; guardar(); marcarIntro();
-  verIntro();
+// galería de animaciones de inicio de los faros
+$('#galeriaInicios').innerHTML = INICIOS.map(i => `
+  <button class="inicio-card" type="button" data-inicio="${i.id}">
+    <canvas></canvas><b>${i.nombre}</b><small>${i.desc}</small>
+  </button>`).join('');
+const marcarInicio = () => $$('.inicio-card').forEach(c => c.classList.toggle('sel', c.dataset.inicio === estado.inicio));
+$('#galeriaInicios').addEventListener('click', e => {
+  const c = e.target.closest('.inicio-card'); if (!c) return;
+  estado.inicio = c.dataset.inicio; guardar(); marcarInicio();
+  iniciarSecuencia();
+  $('.faro').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
-marcarIntro();
-miniaturas($('#galeriaIntros'), () => estado.hex);
+marcarInicio();
+$('#alConectar').checked = estado.alConectar;
+$('#alConectar').addEventListener('change', e => { estado.alConectar = e.target.checked; guardar(); });
+
+// miniaturas: el faro haciendo cada animación, en bucle (solo las visibles)
+(function miniInicios() {
+  const vivas = new Set();
+  const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? vivas.add(e.target) : vivas.delete(e.target)));
+  $$('.inicio-card canvas').forEach(c => io.observe(c));
+  let ultimo = 0;
+  function cuadro(ahora) {
+    if (ahora - ultimo > 33) {
+      ultimo = ahora;
+      const base = hexARgb(estado.hex);
+      for (const cv of vivas) {
+        const def = inicioPorId(cv.parentElement.dataset.inicio);
+        const ms = ahora % (def.dur + 1200);
+        const r = ms < def.dur ? def.paso(ms, base) : { c: base };
+        const c = r.efecto ? [255, 255, 255] : r.c;
+        const m = Math.max(...c);
+        const { ctx, W, H } = ajustar(cv);
+        ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+        dibujarFaro(ctx, W / 2, H * 0.52, W * 0.94, {
+          casco: 0.95, drl: 1, luz: m / 255,
+          color: rgbAHex(m ? c.map(x => Math.round(x / m * 255)) : [0, 0, 0]),
+          tramo: r.efecto ? [r.chase, 0.18] : null,
+        });
+      }
+    }
+    requestAnimationFrame(cuadro);
+  }
+  requestAnimationFrame(cuadro);
+})();
 $('#sinDestellos').checked = estado.sinDestellos;
 $('#sinDestellos').addEventListener('change', e => { estado.sinDestellos = e.target.checked; guardar(); });
 $('#protocolo').value = estado.protocolo;
@@ -308,6 +378,7 @@ async function conectar() {
     await luces.agregar();
     aviso(`Conectado: ${luces.nombres.join(', ')} (${nombreProto(luces.proto)})`);
     aplicar();
+    if (estado.alConectar) setTimeout(() => iniciarSecuencia(), 300);
   } catch (e) {
     if (e.name !== 'NotFoundError') aviso(e.message || 'No se pudo conectar');
   }

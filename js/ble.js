@@ -34,6 +34,7 @@ const banlanx2 = {
   brillo: p => a0(0x66, a255(p)),
   modo: m => a0(0x63, m),
   velocidad: v => a0(0x67, a10(v)),
+  claves: { cometa: 0x0b, meteoro: 0x12, serpiente: 0x19, arcoiris: 0x01 },
   modos: [
     ['Arcoíris', 0x01, ARCO], ['Arcoíris 2', 0x03, ARCO],
     ['Fuego', 0x05, FUEGO], ['Fuego 2', 0x08, FUEGO],
@@ -74,6 +75,7 @@ const banlanx6 = {
   brillo: p => s53(0x51, 0x00, a255(p)),
   modo: m => s53(0x53, 0x03, m),
   velocidad: v => s53(0x54, a10(v)),
+  claves: { cometa: 0x0f, meteoro: 0x16, serpiente: 0x1d, arcoiris: 0x01 },
   modos: [
     ['Arcoíris', 0x01, ARCO], ['Giro arcoíris', 0x08, ARCO], ['Fuego', 0x09, FUEGO],
     ['Cometa', 0x0f, ['#000', '#fff', '#f00']], ['Meteoro', 0x16, ['#000', '#0ff', '#fff']],
@@ -264,4 +266,18 @@ export class Luces extends EventTarget {
     this.#cada((c, p) => { c.enSolido = false; c.pendientes.delete('color'); c.mandar('modo', p.modo(m, vel)); });
   }
   velocidad(v) { this.#cada((c, p) => p.velocidad && c.mandar('vel', p.velocidad(v))); }
+
+  // ¿todos los conectados tienen este efecto (p. ej. 'cometa')?
+  tieneEfecto(clave) { return this.conectado && this.lista.every(c => c.proto.claves && c.proto.claves[clave] != null); }
+  efecto(clave, vel = 100) {
+    this.#cada((c, p) => {
+      const id = p.claves && p.claves[clave];
+      if (id == null) return;
+      c.enSolido = false; c.pendientes.delete('color');
+      c.mandar('modo', p.modo(id, vel));
+      if (p.velocidad) c.mandar('vel', p.velocidad(vel));
+    });
+  }
+  // color para el efecto en curso, sin volver a color fijo
+  colorDeEfecto(r, g, b, brillo = 100) { this.#cada((c, p) => c.mandar('color', p.color(r, g, b, brillo))); }
 }

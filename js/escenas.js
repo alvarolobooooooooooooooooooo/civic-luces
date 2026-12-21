@@ -91,3 +91,96 @@ export function bienvenida(t, base) {
 }
 
 export { hsv };
+
+// ======================= ANIMACIONES DE INICIO DE LAS LUCES =======================
+// Lo que hacen los faros DE VERDAD al conectar (o al tocar "Bienvenida").
+// paso(ms, base) → { c: [r,g,b] }   color de toda la tira en ese instante
+//               o { efecto: 'cometa', c, chase }  usar un efecto del controlador que
+//                 recorre la tira (si el controlador no lo tiene, se usa `c`)
+// chase = posición 0..1 de la luz que corre (solo para la vista previa)
+// Los destellos duran ≥ 70 ms: el Bluetooth de BanlanX acepta ~18 comandos por segundo.
+
+const lin = x => Math.max(0, Math.min(1, x));
+const ss = x => { x = lin(x); return x * x * (3 - 2 * x); };
+function pulso(ms, a, d) { return ms >= a && ms < a + d ? 1 : 0; }
+
+export const INICIOS = [
+  {
+    id: 'sirenas', nombre: 'Sirenas', desc: 'Policía, bombero y enciende', destellos: true, dur: 3300,
+    paso: (ms, base) => ({ c: bienvenida(ms / 1000, base) || base }),
+  },
+  {
+    id: 'lujo', nombre: 'Encendido de lujo', desc: 'Sube lento en blanco y pasa a su color', dur: 3600,
+    paso(ms, base) {
+      if (ms < 250) return { c: NEGRO };
+      if (ms < 1900) { const k = ss((ms - 250) / 1650); return { c: mezcla(NEGRO, BLANCO, k * k) }; }
+      if (ms < 2400) return { c: BLANCO };
+      return { c: mezcla(BLANCO, base, ss((ms - 2400) / 1200)) };
+    },
+  },
+  {
+    id: 'saludo', nombre: 'Doble saludo', desc: 'Dos destellos, pausa y enciende', dur: 2900,
+    paso(ms, base) {
+      if (pulso(ms, 200, 110) || pulso(ms, 480, 110)) return { c: BLANCO };
+      if (ms < 1100) return { c: NEGRO };
+      return { c: mezcla(NEGRO, base, ss((ms - 1100) / 1500)) };
+    },
+  },
+  {
+    id: 'secuencial', nombre: 'Secuencial', desc: 'La luz corre por la tira', dur: 3800,
+    paso(ms, base) {
+      if (ms < 2600) {
+        const chase = (ms / 850) % 1;
+        // respaldo para controladores sin ese efecto: un pulso por vuelta
+        const k = 0.25 + 0.75 * Math.pow(Math.sin(Math.PI * chase), 4);
+        return { efecto: 'cometa', c: mezcla(NEGRO, BLANCO, k), chase };
+      }
+      return { c: mezcla(BLANCO, base, ss((ms - 2600) / 1100)) };
+    },
+  },
+  {
+    id: 'latido', nombre: 'Latido', desc: 'Tres latidos que crecen', dur: 3600,
+    paso(ms, base) {
+      for (const [a, amp] of [[250, 0.35], [1050, 0.65], [1850, 1]]) {
+        if (pulso(ms, a, 120)) return { c: mezcla(NEGRO, base, amp) };
+        if (pulso(ms, a + 220, 120)) return { c: mezcla(NEGRO, base, amp * 0.7) };
+      }
+      if (ms < 2600) return { c: NEGRO };
+      return { c: mezcla(NEGRO, base, ss((ms - 2600) / 900)) };
+    },
+  },
+  {
+    id: 'arcoiris', nombre: 'Arcoíris turbo', desc: 'Gira rapidísimo y frena en su color', dur: 3300,
+    paso(ms, base) {
+      if (ms < 2500) {
+        const x = ms / 2500;
+        return { c: hsv((900 * (1 - (1 - x) * (1 - x))) % 360, 1, 1) };
+      }
+      return { c: mezcla(hsv(900 % 360, 1, 1), base, ss((ms - 2500) / 700)) };
+    },
+  },
+  {
+    id: 'bomberos', nombre: 'Estrobo bombero', desc: 'Rojo y blanco que acelera', destellos: true, dur: 3100,
+    paso(ms, base) {
+      if (ms < 2400) {
+        // el periodo baja de 300 ms a 150 ms
+        const x = ms / 2400, fase = (300 * x - 75 * x * x) / 150; // integral de la frecuencia
+        const n = Math.floor(fase * 2.2), on = (fase * 2.2) % 1 < 0.5;
+        return { c: on ? (n % 2 ? BLANCO : ROJO) : NEGRO };
+      }
+      if (ms < 2550) return { c: NEGRO };
+      return { c: mezcla(BLANCO, base, ss((ms - 2550) / 500)) };
+    },
+  },
+  {
+    id: 'tormenta', nombre: 'Tormenta', desc: 'Relámpagos y luego su color', destellos: true, dur: 3700,
+    paso(ms, base) {
+      for (const [a, d, k] of [[200, 90, 1], [360, 70, 0.55], [950, 110, 1], [1110, 70, 0.7], [1240, 70, 0.4], [1850, 160, 1]]) {
+        if (pulso(ms, a, d)) return { c: mezcla(NEGRO, [210, 225, 255], k) };
+      }
+      if (ms < 2300) return { c: NEGRO };
+      return { c: mezcla(NEGRO, base, ss((ms - 2300) / 1300)) };
+    },
+  },
+];
+export const inicioPorId = id => INICIOS.find(i => i.id === id) || INICIOS[0];

@@ -95,15 +95,22 @@
     </label>
   </section>
 
-  <h2 class="seccion">Animación de inicio</h2>
-  <p class="nota">Toque una para verla. La que elija es la que sale al abrir la app.</p>
-  <div class="intros" id="galeriaIntros"></div>
+  <h2 class="seccion">Animación de inicio de las luces</h2>
+  <p class="nota">Lo que hacen los faros al encender. Toque una para verla en los faros; la marcada es la que hacen al conectarse y con «Bienvenida».</p>
+  <div class="grid" id="galeriaInicios"></div>
 
   <section class="ajustes">
     <button id="btnOtro" class="linea-btn" type="button">Añadir otro controlador</button>
-    <button id="btnIntro" class="linea-btn" type="button">Ver la intro otra vez</button>
     <label class="linea-btn switch">
-      <span>Intro sin destellos</span>
+      <span>Hacer la animación al conectar</span>
+      <input id="alConectar" type="checkbox">
+    </label>
+    <label class="linea-btn">
+      <span>Intro de la app</span>
+      <select id="introApp"></select>
+    </label>
+    <label class="linea-btn switch">
+      <span>Intro de la app sin destellos</span>
       <input id="sinDestellos" type="checkbox">
     </label>
     <label class="linea-btn">

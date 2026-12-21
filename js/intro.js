@@ -58,7 +58,7 @@ function halo(ctx, x, y, r, color, a) {
 }
 
 // El faro completo. o = { casco, drl (0..1 cuánto está dibujada), color, luz, cristales: [0..1] }
-function faro(ctx, cx, cy, ancho, o) {
+export function faro(ctx, cx, cy, ancho, o) {
   const p = caminos(), s = ancho / 400;
   ctx.save();
   ctx.translate(cx - 200 * s, cy - 85 * s);
@@ -92,9 +92,12 @@ function faro(ctx, cx, cy, ancho, o) {
     }
   });
   if (o.drl > 0 && o.luz > 0) {
-    ctx.setLineDash(o.drl >= 1 ? [] : [DRL_LARGO * o.drl, DRL_LARGO]);
+    if (o.tramo) { // una luz que corre: [posición 0..1, largo 0..1]
+      ctx.setLineDash([DRL_LARGO * o.tramo[1], DRL_LARGO]);
+      ctx.lineDashOffset = -DRL_LARGO * o.tramo[0];
+    } else ctx.setLineDash(o.drl >= 1 ? [] : [DRL_LARGO * o.drl, DRL_LARGO]);
     brillo(ctx, p.drl, o.color, 4.5, o.luz);
-    ctx.setLineDash([]);
+    ctx.setLineDash([]); ctx.lineDashOffset = 0;
   }
   ctx.restore();
 }
@@ -377,7 +380,7 @@ function hslAHex(h) {
 export const introPorId = id => INTROS.find(i => i.id === id) || INTROS[0];
 
 // ---------------- canvas a la medida (nítido en Retina) ----------------
-function ajustar(canvas) {
+export function ajustar(canvas) {
   const dpr = Math.min(devicePixelRatio || 1, 2);
   const W = canvas.clientWidth, H = canvas.clientHeight;
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
