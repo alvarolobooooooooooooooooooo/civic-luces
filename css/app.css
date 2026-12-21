@@ -149,3 +149,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;heigh
 .inicio-card small{color:var(--txt-2);font-size:12px;padding:0 4px;margin-top:-4px}
 .inicio-card.sel{border-color:var(--c);box-shadow:0 0 0 1px var(--c),0 10px 30px -14px var(--c-glow)}
 .inicio-card.sel b::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--c)}
+
+/* registro de conexión */
+.registro{border-top:1px solid var(--linea);padding:0 16px}
+.registro summary{min-height:50px;display:flex;align-items:center;font-weight:500;cursor:pointer;list-style:none}
+.registro summary::-webkit-details-marker{display:none}
+.registro summary::after{content:"›";margin-left:auto;color:var(--txt-2);transition:transform .2s}
+.registro[open] summary::after{transform:rotate(90deg)}
+.registro pre{margin:0 0 10px;padding:10px;border-radius:10px;background:#000;color:#9fe3a8;font:11px/1.45 ui-monospace,Menlo,monospace;
+  white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto;-webkit-user-select:text;user-select:text}
+.registro .mini{margin-bottom:14px;height:34px;padding:0 14px;border-radius:9px;background:var(--panel-2);border:1px solid var(--linea);font-size:13px;font-weight:600}

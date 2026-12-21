@@ -1,4 +1,4 @@
-import { Luces, PROTOCOLOS, hayBluetooth } from './ble.js';
+import { Luces, PROTOCOLOS, hayBluetooth, registro, anotar } from './ble.js';
 import { ESCENAS, INICIOS, inicioPorId, hsv } from './escenas.js';
 import { correrIntro, INTROS, faro as dibujarFaro, ajustar } from './intro.js';
 import { CASCO, INTERIOR, DRL, CRISTALES } from './faro.js';
@@ -375,12 +375,15 @@ async function conectar() {
   }
   pintarConexion(true);
   try {
-    await luces.agregar();
+    await luces.agregar(txt => { $('#estadoTxt').textContent = txt; });
     aviso(`Conectado: ${luces.nombres.join(', ')} (${nombreProto(luces.proto)})`);
     aplicar();
     if (estado.alConectar) setTimeout(() => iniciarSecuencia(), 300);
   } catch (e) {
-    if (e.name !== 'NotFoundError') aviso(e.message || 'No se pudo conectar');
+    if (e.name !== 'NotFoundError') {
+      aviso(e.message || 'No se pudo conectar', 7000);
+      $('#registroBox').open = true;
+    }
   }
   pintarConexion();
 }
@@ -402,11 +405,24 @@ function mostrarAvisoBt(forzar) {
 
 // ---------------- toast ----------------
 let toastT;
-function aviso(txt) {
+function aviso(txt, ms = 2600) {
   const t = $('#toast');
   t.textContent = txt; t.classList.add('ver');
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('ver'), 2600);
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('ver'), ms);
 }
+
+// ---------------- registro de conexión ----------------
+function pintarRegistro() {
+  $('#registroTxt').textContent = registro.length ? registro.join('\n') : 'Todavía nada.';
+}
+addEventListener('registro', pintarRegistro);
+$('#copiarRegistro').addEventListener('click', async () => {
+  const txt = `${navigator.userAgent}\n${registro.join('\n')}`;
+  try { await navigator.clipboard.writeText(txt); aviso('Registro copiado'); }
+  catch { aviso('No se pudo copiar: tome captura de pantalla'); }
+});
+anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
+pintarRegistro();
 
 // ---------------- arranque ----------------
 addEventListener('resize', pintarTodo);

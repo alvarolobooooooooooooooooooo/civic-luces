@@ -139,6 +139,19 @@ function varianteBanlanx(nombre = '') {
   return 'banlanx2';
 }
 
+// UUID completos (algunos navegadores de iPhone, como Bluefy, no aceptan el número corto)
+export const uuid = n => typeof n === 'string' ? n : `0000${n.toString(16).padStart(4, '0')}-0000-1000-8000-00805f9b34fb`;
+
+// registro de conexión que se ve en Ajustes (para diagnosticar)
+export const registro = [];
+export function anotar(txt) {
+  const h = new Date().toTimeString().slice(0, 8);
+  registro.push(`${h}  ${txt}`);
+  if (registro.length > 80) registro.shift();
+  dispatchEvent(new Event('registro'));
+}
+const err = e => `${e && e.name || 'Error'}: ${e && e.message || '(sin mensaje)'}`;
+
 export const hayBluetooth = () => !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
 const dormir = ms => new Promise(r => setTimeout(r, ms));
 
@@ -195,12 +208,22 @@ export class Luces extends EventTarget {
   get nombres() { return this.lista.filter(c => c.device.gatt.connected).map(c => c.device.name || 'Luces'); }
   get proto() { return this.lista[0]?.proto || null; }
 
-  async agregar() {
-    const device = await navigator.bluetooth.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: [0xffe0, 0xfff0, 0xffd5],
-    });
-    const ctrl = await this.#abrir(device);
+  async agregar(alPaso = () => {}) {
+    anotar('Abriendo la lista de aparatos…');
+    let device;
+    try {
+      device = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: [0xffe0, 0xfff0, 0xffd5, 0xffe5].map(uuid),
+      });
+    } catch (e) {
+      anotar('Lista: ' + err(e));
+      if (e.name === 'NotFoundError') throw e; // la cerró sin elegir
+      throw new Error('No se pudo abrir la lista de Bluetooth. ' + err(e));
+    }
+    anotar(`Elegido: «${device.name || 'sin nombre'}»`);
+    alPaso(`Conectando a ${device.name || 'luces'}…`);
+    const ctrl = await this.#abrir(device, alPaso);
     this.lista = this.lista.filter(c => c.device.id !== device.id).concat(ctrl);
     device.addEventListener('gattserverdisconnected', () => this.#perdido(ctrl));
     this.#avisar();
@@ -212,21 +235,45 @@ export class Luces extends EventTarget {
     return [varianteBanlanx(device.name), 'elk', 'triones'];
   }
 
-  async #abrir(device) {
-    const server = await device.gatt.connect();
+  async #abrir(device, alPaso = () => {}) {
+    // en iPhone el primer intento falla seguido: hasta 4 intentos
+    let server = null, ultimo = null;
+    for (let i = 1; i <= 4 && !server; i++) {
+      try {
+        anotar(`Conectando (intento ${i})…`);
+        server = await device.gatt.connect();
+      } catch (e) {
+        ultimo = e;
+        anotar(`Intento ${i}: ${err(e)}`);
+        alPaso(`Reintentando (${i + 1}/4)…`);
+        await dormir(700 * i);
+      }
+    }
+    if (!server) {
+      throw new Error('El controlador no aceptó la conexión. ¿La app BanlanX sigue abierta o conectada en otro teléfono? ' + err(ultimo));
+    }
+    anotar('Conectado. Buscando el canal de las luces…');
+    alPaso('Buscando el canal de las luces…');
     for (const clave of this.#candidatos(device)) {
       const p = PROTOCOLOS[clave];
       try {
-        const srv = await server.getPrimaryService(p.servicio);
-        const c = await srv.getCharacteristic(p.caract);
+        const srv = await server.getPrimaryService(uuid(p.servicio));
+        const c = await srv.getCharacteristic(uuid(p.caract));
+        anotar(`Listo: ${p.nombre}${p.variante ? ' ' + p.variante : ''}`);
         return new Controlador(device, c, p);
-      } catch { /* no es este */ }
+      } catch (e) { anotar(`No es ${clave}: ${err(e)}`); }
     }
+    // para diagnosticar: qué servicios ofrece
+    try {
+      const srvs = await server.getPrimaryServices();
+      anotar('Servicios del aparato: ' + srvs.map(x => x.uuid.slice(4, 8)).join(', '));
+    } catch (e) { anotar('No pude listar servicios: ' + err(e)); }
     server.disconnect();
-    throw new Error('No reconozco ese controlador. Pruebe elegir el protocolo a mano en Ajustes.');
+    throw new Error('Conectó, pero no reconozco ese controlador. Mande el registro de Ajustes.');
   }
 
   async #perdido(ctrl) {
+    anotar('Se perdió la conexión');
     this.#avisar();
     // reintentos (pasa mucho al apagar/encender el carro)
     for (const espera of [600, 2000, 5000]) {
@@ -234,8 +281,9 @@ export class Luces extends EventTarget {
       if (!this.lista.includes(ctrl)) return;
       try {
         await ctrl.device.gatt.connect();
-        const srv = await ctrl.device.gatt.getPrimaryService(ctrl.proto.servicio);
-        ctrl.ponerCaract(await srv.getCharacteristic(ctrl.proto.caract));
+        const srv = await ctrl.device.gatt.getPrimaryService(uuid(ctrl.proto.servicio));
+        ctrl.ponerCaract(await srv.getCharacteristic(uuid(ctrl.proto.caract)));
+        anotar('Reconectado');
         ctrl.enSolido = false;
         this.#avisar();
         this.dispatchEvent(new Event('reconectado'));
