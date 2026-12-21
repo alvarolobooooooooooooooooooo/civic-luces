@@ -224,13 +224,11 @@ export class Luces extends EventTarget {
       },
     ];
     let device, ultimo;
-    const desde = localStorage.getItem('civic-plan-b') ? 1 : 0;
+    localStorage.removeItem('civic-plan-b'); // ya no se recuerda: siempre se empieza buscando TODOS
     for (const [i, opciones] of planes.entries()) {
-      if (i < desde) continue;
       try {
         anotar(i ? 'Plan B: buscando por nombre (SP…, ELK…, LED…)' : 'Plan A: buscando todos los aparatos');
         device = await navigator.bluetooth.requestDevice(opciones);
-        if (i === 1) localStorage.setItem('civic-plan-b', '1');
         break;
       } catch (e) {
         ultimo = e;
@@ -238,12 +236,11 @@ export class Luces extends EventTarget {
         // NotFoundError = la lista se abrió y la cerró sin elegir: no insistir
         if (e.name === 'NotFoundError' && !/permission|denied|disabled|unavailable/i.test(e.message || '')) throw e;
         if (/gesture|user activation|activaci/i.test(e.message || '')) {
-          // el iPhone no deja abrir otra lista en el mismo toque: la próxima vez empieza por el plan B
-          if (i === 0) localStorage.setItem('civic-plan-b', '1');
-          throw new Error('Toque «Conectar» una vez más (ahora va a buscar por nombre).');
+          throw new Error('El iPhone no dejó abrir la lista. Toque «Conectar» otra vez. ' + err(e));
         }
         if (e.name === 'SecurityError') break;
-        if (i === 0) localStorage.setItem('civic-plan-b', '1');
+        // el plan B solo si el navegador no acepta "todos los aparatos"
+        if (i === 0 && !(e.name === 'TypeError' || e.name === 'NotSupportedError')) break;
       }
     }
     if (!device) {
@@ -324,6 +321,9 @@ export class Luces extends EventTarget {
       } catch { /* sigue */ }
     }
   }
+
+  // al cerrar o recargar la página
+  soltarTodo() { for (const c of this.lista) try { c.device.gatt.disconnect(); } catch {} }
 
   desconectar() {
     for (const c of this.lista) try { c.device.gatt.disconnect(); } catch {}
