@@ -435,11 +435,41 @@ async function prenderCamara() {
     }
   }
   camVideo.srcObject = flujo;
-  const s = flujo.getVideoTracks()[0]?.getSettings?.() || {};
-  anotar(`Cámara lista: ${s.width || '?'}×${s.height || '?'} a ${Math.round(s.frameRate || 0) || '?'} fps (pedí ${estado.camCalidad}p ${estado.camFps})`);
+  await forzarCalidad(flujo.getVideoTracks()[0], w, h);
+}
+// El iPhone a veces ignora la calidad pedida al abrir la cámara: se insiste sobre la
+// pista ya abierta (applyConstraints), en horizontal y en vertical, y se anota todo.
+const ladoCorto = s => Math.min(s.width || 0, s.height || 0);
+async function forzarCalidad(pista, w, h) {
+  if (!pista) return;
+  const fps = estado.camFps;
+  const caps = pista.getCapabilities?.() || {};
+  const maxW = caps.width?.max, maxH = caps.height?.max, maxF = caps.frameRate?.max;
+  if (maxW) anotar(`Cámara: máximo ${maxW}×${maxH} a ${Math.round(maxF || 0)} fps`);
+  const intentos = [
+    { width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: fps } },
+    { width: { ideal: h }, height: { ideal: w }, frameRate: { ideal: fps } },
+    { width: { min: w }, height: { min: h }, frameRate: { ideal: fps } },
+    { width: { min: h }, height: { min: w }, frameRate: { ideal: fps } },
+  ];
+  let s = pista.getSettings?.() || {};
+  for (const c of intentos) {
+    if (ladoCorto(s) >= h * 0.95) break;
+    try { await pista.applyConstraints(c); } catch (e) { anotar(`Cámara no aceptó ${JSON.stringify(c.width)}: ${e.name || e}`); }
+    s = pista.getSettings?.() || {};
+  }
+  if ((s.frameRate || 0) < fps - 1) {
+    try { await pista.applyConstraints({ ...pista.getConstraints?.(), frameRate: { min: fps } }); }
+    catch (e) { anotar(`Cámara no aceptó ${fps} fps: ${e.name || e}`); }
+    s = pista.getSettings?.() || {};
+  }
+  anotar(`Cámara lista: ${s.width || '?'}×${s.height || '?'} a ${Math.round(s.frameRate || 0) || '?'} fps (pedí ${nombreCalidad(estado.camCalidad)} ${fps})`);
   // lo que de verdad dio el iPhone (la página pide; Bluefy decide)
-  const alto = Math.min(s.width || 0, s.height || 0);
-  $('#camReal').textContent = alto ? `Cámara: ${alto >= 2000 ? '4K' : alto + 'p'} · ${Math.round(s.frameRate || 0)} fps` : '';
+  const alto = ladoCorto(s);
+  let txt = alto ? `Cámara: ${alto >= 2000 ? '4K' : alto + 'p'} · ${Math.round(s.frameRate || 0)} fps` : '';
+  if (alto && alto < h * 0.95) txt += ` (Bluefy no da ${nombreCalidad(estado.camCalidad)}` + (maxW ? `; máx ${Math.min(maxW, maxH)}p` : '') + ')';
+  else if (alto && (s.frameRate || 0) < fps - 1) txt += ` (no da ${fps} fps` + (maxF ? `; máx ${Math.round(maxF)}` : '') + ')';
+  $('#camReal').textContent = txt;
 }
 $('#btnGrabar').addEventListener('click', async () => {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
@@ -472,12 +502,12 @@ $('#camCalidad').addEventListener('click', () => {
   if (grabador?.state === 'recording') return;
   const orden = ['720', '1080', '2160'];
   estado.camCalidad = orden[(orden.indexOf(estado.camCalidad) + 1) % orden.length];
-  guardar(); pintarAjustesCam(); prenderCamara();
+  guardar(); pintarAjustesCam(); $('#camReal').textContent = 'Cambiando…'; prenderCamara();
 });
 $('#camFps').addEventListener('click', () => {
   if (grabador?.state === 'recording') return;
   estado.camFps = estado.camFps === 30 ? 60 : 30;
-  guardar(); pintarAjustesCam(); prenderCamara();
+  guardar(); pintarAjustesCam(); $('#camReal').textContent = 'Cambiando…'; prenderCamara();
 });
 $('#camGirar').addEventListener('click', () => { if (grabador?.state === 'recording') return; frente = !frente; prenderCamara(); });
 const tipoVideo = () => ['video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
@@ -706,7 +736,7 @@ $('#copiarRegistro').addEventListener('click', async () => {
   catch { aviso('No se pudo copiar: tome captura de pantalla'); }
 });
 anotar(hayBluetooth() ? 'Bluetooth web disponible' : 'Este navegador NO tiene Bluetooth web');
-const VERSION_APP = 23;
+const VERSION_APP = 24;
 $('#versionTxt').textContent = 'Versión ' + VERSION_APP;
 anotar('Versión ' + VERSION_APP + ' · ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : navigator.userAgent.slice(0, 60)));
 if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
